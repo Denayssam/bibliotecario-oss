@@ -1,333 +1,384 @@
 <div align="center">
 
-<img src="public/icons/icon-192.png" width="84" height="84" alt="Bibliotecario logo">
+<img src="public/icons/icon-192.png" width="84" height="84" alt="Logo de Bibliotecario">
 
 # Bibliotecario
 
-**Your AI agents leave you decisions, not loose to-dos.**
+**Para que tus agentes de IA no gasten tokens ni límites redescubriendo lo mismo, y te dejen decisiones con contexto, no pendientes sueltos.**
 
-A small, self-hosted board for a team and its AI agents. Claude files each task with its context, where it came from and a
-recommendation; you open the summary, clear the decisions one tap at a time, and the agent reads your answer back.
+Un tablero pequeño, en tus propias cuentas, para tu equipo y sus agentes. El agente lee el estado de una app en una sola llamada,
+deja una nota al terminar para que el siguiente no empiece de cero, y lo que necesita a una persona te llega como una decisión con
+opciones y su recomendación, que contestas con un toque.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-2f6fde)](LICENSE)
-[![MCP: remote, OAuth](https://img.shields.io/badge/MCP-remote%20%C2%B7%20OAuth-6c47ff)](#connect-your-agent)
-[![Runs on free plans](https://img.shields.io/badge/runs%20on-Firebase%20%2B%20Cloudflare%20free%20plans-f38020)](#install-about-15-minutes)
-[![No build step](https://img.shields.io/badge/build%20step-none-444)](#develop)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-2ea44f)](CONTRIBUTING.md)
+**Español** · [English](README.en.md)
 
-[Install](#install-about-15-minutes) · [How it works](#how-it-works) · [MCP tools](#mcp-tools) · [Compare](#how-it-compares) ·
-[FAQ](#faq) · [Español](#español)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-2f6fde)](LICENSE)
+[![MCP: remoto, OAuth](https://img.shields.io/badge/MCP-remoto%20%C2%B7%20OAuth-6c47ff)](#conecta-tu-agente)
+[![Corre en los planes gratis de Firebase y Cloudflare](https://img.shields.io/badge/corre%20en-planes%20gratis%20de%20Firebase%20%2B%20Cloudflare-f38020)](#instalación-unos-15-minutos)
+[![Sin paso de build](https://img.shields.io/badge/build-ninguno-444)](#desarrollo)
+[![PRs bienvenidos](https://img.shields.io/badge/PRs-bienvenidos-2ea44f)](CONTRIBUTING.md)
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Denayssam/bibliotecario-oss)
+[Ahorra tokens](#ahorra-tokens-y-límites) · [Instalación](#instalación-unos-15-minutos) · [Cómo funciona](#cómo-funciona) ·
+[Herramientas MCP](#herramientas-mcp) · [Comparación](#comparación) · [Preguntas](#preguntas-frecuentes)
+
+[![Desplegar en Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Denayssam/bibliotecario-oss)
 
 </div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/resumen-desktop-dark.png">
-  <img src="docs/screenshots/resumen-desktop-light.png" alt="Resumen: three decisions waiting, with the assistant's recommendation and one button per option">
+  <img src="docs/screenshots/resumen-desktop-light.png" alt="Resumen: tres decisiones esperando, cada una con la recomendación del asistente y un botón por opción">
 </picture>
 
-<sub>Screens of this edition, taken from its own code with a made-up team (Acme Web, Acme Mobile; Ana, Luis, Sofía). The interface is in Spanish.</sub>
+<sub>Pantallas de esta edición, tomadas de su propio código con un equipo inventado (Acme Web, Acme Mobile; Ana, Luis, Sofía). También en inglés: [README.en.md](README.en.md) trae las mismas pantallas con `lang: 'en'`.</sub>
 
-## Why
+## Ahorra tokens y límites
 
-Working with agents leaves a trail of half-decisions: "should the free plan export CSV?" in one chat, a failing payment in another,
-a PR to review in a third. Each one needs a person, and by the time that person looks, the context is gone.
+"¿Cómo uso Claude todo el día sin quemar mis límites?" es una de las preguntas que más se repiten en las comunidades. Buena parte
+del gasto no está en el trabajo nuevo: está en que cada agente vuelve a leer medio repo para ubicarse, redescubre lo que otro agente
+ya resolvió ayer, o busca en chats y correos viejos de dónde salió un pendiente. Bibliotecario ataca esas tres fugas:
 
-| Without it | With Bibliotecario |
+| | Sin Bibliotecario | Con Bibliotecario |
+| --- | --- | --- |
+| **1. El contexto de una app** | El agente lee el README, los docs y el historial para saber qué está pendiente y qué está roto. | `get_app` devuelve en una llamada el repo, las tareas pendientes, los fallos abiertos y las notas recientes. Tiene tope: 20 tareas, 15 fallos y 15 notas. |
+| **2. Lo que ya se hizo** | La siguiente sesión redescubre lo mismo: qué se cambió, qué se probó, qué quedó fuera. | Cada rama o sesión deja una nota (`add_note`) o cierra su tarea con un recibo (`close_task`: qué cambió, enlaces, pruebas, qué no hizo). El siguiente agente lee las notas en `get_app` y el recibo en `get_task`. |
+| **3. Los pendientes** | Viven en chats y correos viejos; alguien (o un agente) tiene que ir a buscarlos y reconstruir el contexto. | Viven en un solo lugar, cada uno con su contexto y su fuente (correo, reunión, PR, sesión, fecha). `list_tasks` los trae ordenados. |
+
+Y las decisiones: en vez de terminar con "avísame qué decides" en un chat que no vas a volver a abrir, el agente crea la tarea con
+2 a 4 opciones y su recomendación. Tú la contestas en **Decidir** con un toque, y el siguiente agente lee tu respuesta con
+`get_task`, sin volver a preguntarte.
+
+Lo que el agente escribe (notas, recibos, tareas con opciones) necesita las escrituras de la puerta encendidas, y una instalación
+nueva viene en solo lectura, a propósito: [cómo encenderlas](#conecta-tu-agente). Mientras tanto el agente lee, y lo demás se
+anota desde la web.
+
+### Lo que medimos
+
+Con `npm run measure` (está en este repo): corre el código de la puerta MCP con el equipo inventado de las capturas, sin red ni
+APIs de pago. **Tokens ≈ caracteres ÷ 4**, una regla aproximada (no hay tokenizador instalado); en español suele haber más tokens
+por carácter, así que tómalo como orden de magnitud.
+
+| Lo que tu agente carga | Caracteres | Tokens (estimado) |
+| --- | ---: | ---: |
+| Definiciones de herramientas, escrituras apagadas (6 herramientas, la instalación nueva) | 3,124 | ≈ 781 |
+| Definiciones de herramientas, escrituras encendidas (14 herramientas) | 13,595 | ≈ 3,399 |
+| Instrucciones de la puerta (`initialize`) | 3,459 a 3,735 | ≈ 865 a 934 |
+| Una respuesta de `get_app` (Acme Web: 3 tareas, 1 fallo) | 1,019 | ≈ 255 |
+| Una respuesta de `list_tasks` (3 apps, 6 tareas abiertas) | 1,243 | ≈ 311 |
+| Una respuesta de `get_task` (una decisión con contexto, fuente, 3 opciones y recomendación) | 982 | ≈ 246 |
+
+Como referencia, una comparación que hizo el autor del proyecto con otros servidores MCP (no la repetimos aquí: **no verificado**)
+da ≈ 1,829 tokens a las 2 herramientas de Context7 y ≈ 33,442 a las 24 de un servidor local de Notion. Ese estudio puede contar los
+tokens de otra forma, así que compáralo solo como orden de magnitud. Algunos clientes cargan las herramientas solo cuando las buscan;
+entonces pesan menos todavía.
+
+**No medido:** cuántos tokens te ahorra en tu trabajo real. Depende de tu repo, de cuánto lee tu agente para ubicarse y de cómo
+trabaja tu equipo. Si lo mides, abre un issue con tu método y tus números: nos sirve a todos.
+
+## Por qué
+
+| Sin él | Con Bibliotecario |
 | --- | --- |
-| The agent ends with "let me know what you decide" in a chat you will not reopen. | The agent calls `create_task` with the context, the source (a mail, a meeting, a PR, its own session), 2 to 4 options and its recommendation. |
-| You go through five tools to find out what needs you today. | **Resumen** says it in one line ("3 decisions are waiting for you, in 2 apps") and lists them in order. |
-| Deciding means re-reading everything. | **Decidir** shows one decision at a time: press `1` to `4` (or tap) and the next one comes up. |
-| The next agent asks you the same thing again. | Your answer stays on the task; any agent reads it with `get_task`, and closes the work with a receipt. |
-| A bug someone hit lives in a screenshot on someone's phone. | **Fallos** keeps it with photos, severity and state, and copies a ready prompt for your code agent. |
+| El agente termina con "avísame qué decides" en un chat que no vas a volver a abrir. | El agente llama a `create_task` con el contexto, la fuente (un correo, una reunión, un PR, su propia sesión), 2 a 4 opciones y su recomendación. |
+| Revisas cinco herramientas para saber qué te toca hoy. | **Resumen** lo dice en una línea ("Tienes 3 decisiones esperando, en 2 apps") y las ordena. |
+| Decidir te obliga a releer todo. | **Decidir** muestra una decisión a la vez: aprieta `1` a `4` (o toca) y sale la siguiente. |
+| El siguiente agente te pregunta lo mismo otra vez. | Tu respuesta queda en la tarea; cualquier agente la lee con `get_task` y cierra el trabajo con un recibo. |
+| Un fallo que alguien sufrió vive en una captura en el teléfono de alguien. | **Fallos** lo guarda con fotos, gravedad y estado, y copia un prompt listo para tu agente de código. |
 
-## See it
+## Míralo
 
 <table>
   <tr>
-    <td width="50%"><b>Decidir</b>: one decision, its options and the recommendation, with the source underneath.<br><br>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/decidir-desktop-dark.png"><img src="docs/screenshots/decidir-desktop-light.png" alt="Decidir: one decision with three options, the recommended one outlined"></picture></td>
-    <td width="50%"><b>A task</b>: "De dónde viene" (where it came from), who created it and when, and its context.<br><br>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tarea-desktop-dark.png"><img src="docs/screenshots/tarea-desktop-light.png" alt="A task page with its source, author, context and recommendation"></picture></td>
+    <td width="50%"><b>Decidir</b>: una decisión, sus opciones y la recomendación, con la fuente debajo.<br><br>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/decidir-desktop-dark.png"><img src="docs/screenshots/decidir-desktop-light.png" alt="Decidir: una decisión con tres opciones, la recomendada resaltada"></picture></td>
+    <td width="50%"><b>Una tarea</b>: de dónde viene, quién la creó y cuándo, y su contexto.<br><br>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tarea-desktop-dark.png"><img src="docs/screenshots/tarea-desktop-light.png" alt="Página de una tarea con su fuente, autor, contexto y recomendación"></picture></td>
   </tr>
   <tr>
-    <td width="50%"><b>Fallos</b>: what someone ran into, with a photo, severity and a state only the owner moves.<br><br>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/fallos-desktop-dark.png"><img src="docs/screenshots/fallos-desktop-light.png" alt="Bug list with counters, filters and a report with a photo"></picture></td>
-    <td width="50%"><b>On the phone</b>: the same flows, installable as an app, light or dark with the system.<br><br>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/decidir-phone-dark.png"><img src="docs/screenshots/decidir-phone-light.png" width="48%" alt="Decidir on a phone"></picture>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/resumen-phone-dark.png"><img src="docs/screenshots/resumen-phone-light.png" width="48%" alt="Resumen on a phone"></picture></td>
+    <td width="50%"><b>Fallos</b>: lo que alguien sufrió, con foto, gravedad y un estado que solo mueve el dueño.<br><br>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/fallos-desktop-dark.png"><img src="docs/screenshots/fallos-desktop-light.png" alt="Lista de fallos con contadores, filtros y un reporte con foto"></picture></td>
+    <td width="50%"><b>En el teléfono</b>: los mismos flujos, instalable como app, claro u oscuro según el sistema.<br><br>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/decidir-phone-dark.png"><img src="docs/screenshots/decidir-phone-light.png" width="48%" alt="Decidir en un teléfono"></picture>
+      <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/resumen-phone-dark.png"><img src="docs/screenshots/resumen-phone-light.png" width="48%" alt="Resumen en un teléfono"></picture></td>
   </tr>
 </table>
 
-## What you get
+## Qué trae
 
-- **Apps**: the list of your apps (a name and, if you want, its GitHub repo). Tasks and bugs belong to an app.
-- **Resumen**: an executive summary. Decisions first, then what is waiting on each person, then what comes later, with a daily
-  goal and a streak.
-- **Decidir**: one decision at a time, answered with a tap, the keys `1` to `4`, or your own words (dictated, where the browser supports it).
-- **Tareas**: the only place a pending item lives. Every task carries its context and its source, so whoever closes it does not
-  need to go looking.
-- **Fallos**: bug reports with photos, severity and a state that only the owner moves. One tap copies a prompt for your code agent.
-- **Semana**: what moved in each app this week.
-- **Equipo**: who gets in. Only the people on the list, with a verified e-mail; the owner invites from the web and sees every agent
-  connection.
-- **MCP door**: a remote MCP server with its own OAuth sign-in, so your agents read and (when you allow it) write the same board.
-- **Backups**: Firestore and D1 to your computer, and optionally every day to Cloudflare R2, with a restore that only re-creates
-  what is missing.
+- **Apps**: la lista de tus apps (un nombre y, si quieres, su repo de GitHub). Las tareas y los fallos pertenecen a una app.
+- **Resumen**: un resumen ejecutivo. Primero las decisiones, luego lo que espera a cada persona y después lo que viene, con una
+  meta diaria y una racha.
+- **Decidir**: una decisión a la vez, contestada con un toque, las teclas `1` a `4` o tus propias palabras (dictadas, donde el
+  navegador lo permite).
+- **Tareas**: el único lugar donde vive un pendiente. Cada tarea lleva su contexto y su fuente, para que quien la cierre no tenga
+  que ir a buscar.
+- **Fallos**: reportes con fotos, gravedad y un estado que solo mueve el dueño. Un toque copia un prompt para tu agente de código.
+- **Semana**: qué se movió en cada app esta semana.
+- **Equipo**: quién entra. Solo las personas de la lista, con correo verificado; el dueño invita desde la web y ve cada conexión de
+  agente.
+- **Puerta MCP**: un servidor MCP remoto con su propio inicio de sesión OAuth, para que tus agentes lean y (cuando lo permitas)
+  escriban en el mismo tablero.
+- **Respaldos**: Firestore y D1 a tu computadora y, si quieres, cada día a Cloudflare R2, con una restauración que solo vuelve a
+  crear lo que falta.
 
-## How it works
+## Cómo funciona
 
 ```mermaid
 flowchart LR
-  subgraph team["Your team"]
-    B["Browser or installed app"]
-    C["Claude: claude.ai, desktop, Claude Code"]
+  subgraph team["Tu equipo"]
+    B["Navegador o app instalada"]
+    C["Claude: claude.ai, escritorio, Claude Code"]
   end
-  subgraph fb["Firebase (free plan)"]
-    H["Hosting: the static web, no build"]
-    A["Auth: Google sign-in"]
-    F[("Firestore: apps, tasks, bugs, notes, team")]
+  subgraph fb["Firebase (plan gratis)"]
+    H["Hosting: la web estática, sin build"]
+    A["Auth: inicio con Google"]
+    F[("Firestore: apps, tareas, fallos, notas, equipo")]
   end
-  subgraph cf["Cloudflare Workers (free plan)"]
-    W["Worker: MCP door + OAuth"]
-    K[("KV + D1: usage, door calls, claims")]
-    R[("R2: daily backup, optional")]
+  subgraph cf["Cloudflare Workers (plan gratis)"]
+    W["Worker: puerta MCP + OAuth"]
+    K[("KV + D1: uso, llamadas, turnos")]
+    R[("R2: respaldo diario, opcional")]
   end
   B --> H
   B --> A
   B <--> F
-  C -- "MCP over HTTPS" --> W
-  W -- "the person's own sign-in, same rules" --> F
+  C -- "MCP por HTTPS" --> W
+  W -- "la sesión de la persona, las mismas reglas" --> F
   W --> K
   W -.-> R
 ```
 
-A decision, end to end:
+Una decisión, de punta a punta:
 
 ```mermaid
 sequenceDiagram
-  participant Agent as Your agent (Claude)
-  participant Door as MCP door
-  participant You as You (web or phone)
-  Agent->>Door: create_task(text, context, source, options, recommendation)
-  Note over Door: Firestore rules check the shape, the author and the dates
-  You->>You: Resumen, then Decidir: tap an option
-  Note over You: the answer is saved on the task and the task closes
-  Agent->>Door: get_task
-  Door-->>Agent: the task with your answer
+  participant Agente as Tu agente (Claude)
+  participant Puerta as Puerta MCP
+  participant Tu as Tú (web o teléfono)
+  Agente->>Puerta: create_task(texto, contexto, fuente, opciones, recomendación)
+  Note over Puerta: las reglas de Firestore revisan la forma, el autor y las fechas
+  Tu->>Tu: Resumen, luego Decidir: tocas una opción
+  Note over Tu: la respuesta queda en la tarea y la tarea se cierra
+  Agente->>Puerta: get_task
+  Puerta-->>Agente: la tarea con tu respuesta
 ```
 
-There is no AI inside Bibliotecario and no AI bill: the intelligence is the assistant you already use. The web is plain ES modules
-served as they are, the Firestore rules are the real gate, and the Worker only adds the door, its sign-in and the backups.
+Bibliotecario no lleva IA adentro ni factura de IA: la inteligencia es el asistente que ya usas. La web son módulos ES servidos tal
+cual, las reglas de Firestore son la puerta real y el Worker solo agrega la puerta MCP, su inicio de sesión y los respaldos.
 
-## Install (about 15 minutes)
+## Instalación (unos 15 minutos)
 
-You need a Google account, a Cloudflare account, Node 22+ and the Firebase CLI (`npm i -g firebase-tools`).
+Necesitas una cuenta de Google, una de Cloudflare, Node 22 o más nuevo y la CLI de Firebase (`npm i -g firebase-tools`).
 
-1. **Fork or clone** this repo.
-2. **Firebase**: create a project on the free plan, turn on Authentication (Google), Firestore and Hosting.
-   Step by step: [docs/INSTALL.md](docs/INSTALL.md#1-firebase).
-3. **Cloudflare**: press the button and follow it. It creates the Worker, its KV namespace and its D1 database.
+1. **Haz fork o clona** este repo.
+2. **Firebase**: crea un proyecto en el plan gratis y activa Authentication (Google), Firestore y Hosting.
+   Paso a paso: [docs/INSTALL.md](docs/INSTALL.md#1-firebase).
+3. **Cloudflare**: aprieta el botón y síguelo. Crea el Worker, su espacio de KV y su base D1.
 
-   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Denayssam/bibliotecario-oss)
+   [![Desplegar en Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Denayssam/bibliotecario-oss)
 
-   (The button deploys https://github.com/Denayssam/bibliotecario-oss. In your fork, change the link to your fork's URL. By hand instead: [docs/INSTALL.md](docs/INSTALL.md#2-cloudflare).)
-4. **Connect both and publish the web**:
+   (El botón despliega https://github.com/Denayssam/bibliotecario-oss. En tu fork, cambia el enlace por la URL de tu fork. A mano: [docs/INSTALL.md](docs/INSTALL.md#2-cloudflare).)
+4. **Conecta las dos y publica la web**:
 
    ```
    npm ci
    firebase login
-   npm run setup -- --project <firebase-project-id> --worker <worker-url> --tz <Your/Zone> --owner <you@example.com> --name "<You>" --deploy
+   npm run setup -- --project <id-del-proyecto-firebase> --worker <url-del-worker> --tz <Tu/Zona> --owner <tu@example.com> --name "<Tu nombre>" --deploy
    ```
 
-   Commit the four files it writes (`public/config.js`, `wrangler.toml`, `firebase.json`, `.firebaserc`): none holds a secret.
-   Then deploy the Worker once more so it picks up your project id (`npx wrangler@4 deploy`, or push to your fork if the button
-   connected it).
-5. Open `https://<firebase-project-id>.web.app`, sign in with Google, add your first app and invite your team in **Equipo**.
+   Haz commit de los cuatro archivos que escribe (`public/config.js`, `wrangler.toml`, `firebase.json`, `.firebaserc`): ninguno
+   lleva un secreto. Luego despliega el Worker otra vez para que tome el id de tu proyecto (`npx wrangler@4 deploy`, o haz push a
+   tu fork si el botón lo conectó).
+   ¿Tu equipo trabaja en inglés? Agrega `--lang en`: la web y la puerta MCP hablan inglés (más en las preguntas frecuentes).
+5. Abre `https://<id-del-proyecto-firebase>.web.app`, entra con Google, agrega tu primera app e invita a tu equipo en **Equipo**.
 
-## Connect your agent
+## Conecta tu agente
 
-Bibliotecario is the shared memory of a team that works with AI agents: every agent of every person reads the same apps, tasks and
-bugs, and leaves its work where the others (and the people) will see it. An agent can take a task for two hours (`take_task`) so two
-agents do not do the same thing, and closes it with a receipt: what changed, links, tests it ran and what it did not do.
+Bibliotecario es la memoria compartida de un equipo que trabaja con agentes de IA: cada agente de cada persona lee las mismas
+apps, tareas y fallos, y deja su trabajo donde los demás (y las personas) lo van a ver. Un agente puede tomar una tarea por dos
+horas (`take_task`) para que dos agentes no hagan lo mismo, y la cierra con un recibo: qué cambió, enlaces, pruebas que corrió y
+qué no hizo.
 
-The door is a remote MCP server (Streamable HTTP) with its own OAuth sign-in: each person signs in with the Google account that is on
-the team, and the owner sees every connection in **Equipo** and can cut any of them.
+La puerta es un servidor MCP remoto (Streamable HTTP) con su propio inicio de sesión OAuth: cada persona entra con la cuenta de
+Google que está en el equipo, y el dueño ve cada conexión en **Equipo** y puede cortar cualquiera.
 
-**Claude** (claude.ai or the desktop app): **Settings → Connectors → Add custom connector**, paste `https://<your-worker>/mcp` and sign in.
+**Claude** (claude.ai o la app de escritorio): **Settings → Connectors → Add custom connector**, pega `https://<tu-worker>/mcp` y
+entra.
 
 **Claude Code**:
 
 ```
-claude mcp add --transport http bibliotecario https://<your-worker>/mcp
+claude mcp add --transport http bibliotecario https://<tu-worker>/mcp
 ```
 
-then run `/mcp` in Claude Code and sign in.
+y luego corre `/mcp` en Claude Code y entra.
 
 <details>
-<summary><b>Other MCP clients</b> (should work, not tested yet)</summary>
+<summary><b>Otros clientes MCP</b> (deberían funcionar, aún sin probar)</summary>
 
-The sign-in only returns to claude.ai, claude.com, `https://vscode.dev/redirect` and a loopback address (`http://localhost` or
-`http://127.0.0.1`, any port): `coreRedirectAllowed` in `worker/src/door-core.js`. VS Code and Codex document those redirects for MCP
-sign-in, and Cursor's team says it signs in through `http://localhost`, so they should connect too, but **only Claude is tested
-today**. Custom schemes such as `cursor://` are refused. If your client fails to sign in, open an issue with its name and the
-redirect it sent.
+El inicio de sesión solo regresa a claude.ai, claude.com, `https://vscode.dev/redirect` y una dirección loopback
+(`http://localhost` o `http://127.0.0.1`, cualquier puerto): `coreRedirectAllowed` en `worker/src/door-core.js`. VS Code y Codex
+documentan esos regresos para el inicio de sesión MCP, y el equipo de Cursor dice que entra por `http://localhost`, así que
+deberían conectarse también, pero **hoy solo Claude está probado**. Los esquemas propios como `cursor://` se rechazan. Si tu
+cliente no logra entrar, abre un issue con su nombre y el regreso que mandó.
 
 </details>
 
-**Writes are off by default.** A fresh install publishes only the six read tools, and a write call answers that the door is
-read-only. When you trust what your agents read, turn writes on:
+**Las escrituras empiezan apagadas.** Una instalación nueva publica solo las seis herramientas de lectura, y una llamada que
+escribe contesta que la puerta es de solo lectura. Cuando confíes en lo que leen tus agentes, enciende las escrituras:
 
 ```
-npm run setup -- --writes on     # sets DOOR_WRITES = "on" in wrangler.toml
-npx wrangler@4 deploy            # or push to your fork if the Deploy button connected it
+npm run setup -- --writes on     # pone DOOR_WRITES = "on" en wrangler.toml
+npx wrangler@4 deploy            # o haz push a tu fork si el botón lo conectó
 ```
 
-(`--writes off` turns them off again.) With writes on, every write still goes through the Firestore rules with the person's own
-session, only the owner can change a bug's state, and a connection made as "Solo lectura" stays read-only.
+(`--writes off` las vuelve a apagar.) Con escrituras, cada una pasa igual por las reglas de Firestore con la sesión de la persona,
+solo el dueño cambia el estado de un fallo y una conexión hecha como "Solo lectura" sigue sin escribir.
 
-The project is described for agents in [llms.txt](llms.txt).
+El proyecto está descrito para agentes en [llms.txt](llms.txt).
 
-## MCP tools
+## Herramientas MCP
 
-Fourteen tools. Their names are in English; their descriptions and answers are in Spanish, like the interface.
+Catorce herramientas. Sus nombres, sus parámetros y sus valores son los mismos en todos los idiomas (son la API); sus descripciones,
+las instrucciones y las respuestas van en el idioma de la edición, como la interfaz: español, o inglés con `lang: 'en'`.
 
-| Read (always on) | | Write (with `DOOR_WRITES = "on"`) | |
+| Lectura (siempre) | | Escritura (con `DOOR_WRITES = "on"`) | |
 | --- | --- | --- | --- |
-| `list_apps` | the apps of the board | `create_task` | a task with context, source, options and recommendation |
-| `get_app` | one app: pending tasks, open bugs, recent notes | `reply_task` | answer a task |
-| `list_tasks` | pending tasks, by app, state or person | `take_task` | take a task or a bug for two hours, so two agents do not collide |
-| `get_task` | one task with its answers | `close_task` | close it with a receipt (what changed, links, tests, what was left out) |
-| `search_bugs` | find a bug before reporting it again | `report_bug` | a bug, a missing feature or a confusing flow |
-| `get_bug` | one bug with its comments | `comment_bug` | add what happened this time |
-| | | `add_note` | a note on an app (one change of state) |
-| | | `set_bug_status` | move a bug's state (the owner only) |
+| `list_apps` | las apps del tablero | `create_task` | una tarea con contexto, fuente, opciones y recomendación |
+| `get_app` | una app: tareas pendientes, fallos abiertos, notas recientes | `reply_task` | contestar una tarea |
+| `list_tasks` | tareas pendientes, por app, estado o persona | `take_task` | tomar una tarea o un fallo por dos horas, para que dos agentes no choquen |
+| `get_task` | una tarea con sus respuestas | `close_task` | cerrarla con un recibo (qué cambió, enlaces, pruebas, qué quedó fuera) |
+| `search_bugs` | buscar un fallo antes de reportarlo otra vez | `report_bug` | un fallo, una función que falta o un flujo confuso |
+| `get_bug` | un fallo con sus comentarios | `comment_bug` | agregar lo que pasó esta vez |
+| | | `add_note` | una nota en una app (un cambio de estado) |
+| | | `set_bug_status` | mover el estado de un fallo (solo el dueño) |
 
-## How it compares
+## Comparación
 
-Bibliotecario is not a project-management suite. It is the small layer between a team and its agents: what needs a person, why, and
-what they decided. If you need a full suite, use one; this table is here so you can tell which one you need.
+Bibliotecario no es una suite de gestión de proyectos. Es la capa pequeña entre un equipo y sus agentes: qué necesita a una
+persona, por qué y qué decidió. Si necesitas una suite completa, usa una; esta tabla está para que sepas cuál necesitas.
 
-| | Bibliotecario | Linear | Asana | A plain to-do list |
+| | Bibliotecario | Linear | Asana | Una lista de pendientes |
 | --- | --- | --- | --- | --- |
-| Runs on your own accounts | Yes: your Firebase and Cloudflare | Hosted service; no self-hosting on their pricing page | Hosted service; their pricing FAQ says they do not plan an internally hosted version | Depends on the app |
-| Free to run | Yes, on the free plans (the R2 backup is optional) | Free plan, up to 250 issues | Entry plan "Personal", for 1 or 2 people | Usually |
-| Official MCP server | Yes, in your Worker; read-only until you turn writes on | Yes, hosted, read and write, with a read-only option | Yes, hosted, with OAuth | Not usually |
-| Where each task came from, as a field | Yes: mail, meeting, PR, agent session, chat, bug, with a date and a link | Not found on the pages we read | Not found on the pages we read | No |
-| One-tap decision with options and a recommendation | Yes (Decidir) | Not found on the pages we read | Approvals (approve, request changes, reject), Advanced plan and up | No |
-| Agent claims and receipts (`take_task`, `close_task`) | Yes | Not found on the pages we read | Not found on the pages we read | No |
-| Open source | Yes, MIT | Not checked | Not checked | Depends on the app |
-| Interface languages | Spanish only, for now | Not checked | Not checked | Depends on the app |
+| Corre en tus propias cuentas | Sí: tu Firebase y tu Cloudflare | Servicio alojado; su página de precios no ofrece instalarlo en tus servidores | Servicio alojado; sus preguntas de precios dicen que no planean una versión instalada en tu empresa | Depende de la app |
+| Gratis de operar | Sí, en los planes gratis (el respaldo a R2 es opcional) | Plan gratis, hasta 250 issues | Plan de entrada "Personal", para 1 o 2 personas | Normalmente |
+| Servidor MCP oficial | Sí, en tu Worker; solo lectura hasta que enciendas las escrituras | Sí, alojado, lectura y escritura, con opción de solo lectura | Sí, alojado, con OAuth | Normalmente no |
+| De dónde vino cada tarea, como campo | Sí: correo, reunión, PR, sesión de agente, chat, fallo, con fecha y enlace | No lo encontramos en las páginas que leímos | No lo encontramos en las páginas que leímos | No |
+| Decisión de un toque con opciones y recomendación | Sí (Decidir) | No lo encontramos en las páginas que leímos | Aprobaciones (aprobar, pedir cambios, rechazar), del plan Advanced para arriba | No |
+| Turnos y recibos de agentes (`take_task`, `close_task`) | Sí | No lo encontramos en las páginas que leímos | No lo encontramos en las páginas que leímos | No |
+| Código abierto | Sí, MIT | No revisado | No revisado | Depende de la app |
+| Idiomas de la interfaz | Español e inglés (`lang` en `public/config.js`) | No revisado | No revisado | Depende de la app |
 
-<sub>Facts about other products come only from their own public pages, read in December 2026:
-[Linear MCP](https://linear.app/docs/mcp), [Linear pricing](https://linear.app/pricing),
-[Asana MCP](https://developers.asana.com/docs/using-asanas-mcp-server), [Asana plans](https://asana.com/pricing),
-[Asana approvals](https://help.asana.com/s/article/approvals). "Not found" and "Not checked" mean we did not see it there, not that
-it does not exist. If something here is wrong or out of date, a PR is welcome.</sub>
+<sub>Los datos de otros productos salen solo de sus propias páginas públicas, leídas en diciembre de 2026:
+[Linear MCP](https://linear.app/docs/mcp), [precios de Linear](https://linear.app/pricing),
+[Asana MCP](https://developers.asana.com/docs/using-asanas-mcp-server), [planes de Asana](https://asana.com/pricing),
+[aprobaciones de Asana](https://help.asana.com/s/article/approvals). "No lo encontramos" y "No revisado" quieren decir que no lo
+vimos ahí, no que no exista. Si algo está mal o desactualizado, un PR es bienvenido.</sub>
 
-## Backups
+## Respaldos
 
-Choose one, or both:
+Elige uno, o los dos:
 
-- **Local** (default): `npm run backup` saves Firestore and D1, compressed, in `~/bibliotecario-respaldos` (the last 30), after
-  checking that each backup could be restored. Run it from a scheduled task on your computer.
-- **Cloudflare R2** (optional): the Worker saves Firestore to an R2 bucket every day and keeps the last 30, so it does not depend on
-  a computer being on. `npm run setup -- --backup r2`, one bucket and one secret. R2 has a free tier (10 GB), but Cloudflare asks
-  for a payment method before it enables R2 on an account.
+- **Local** (por defecto): `npm run backup` guarda Firestore y D1, comprimidos, en `~/bibliotecario-respaldos` (los últimos 30),
+  después de comprobar que cada respaldo se podría restaurar. Córrelo desde una tarea programada en tu computadora.
+- **Cloudflare R2** (opcional): el Worker guarda Firestore en un bucket de R2 cada día y se queda con los últimos 30, así no
+  depende de que una computadora esté encendida. `npm run setup -- --backup r2`, un bucket y un secreto. R2 tiene una capa gratis
+  (10 GB), pero Cloudflare pide un medio de pago antes de activar R2 en una cuenta.
 
-Either way, `npm run restore -- <file>` tells you what is missing today and, with `--write`, re-creates only that.
-Step by step: [docs/INSTALL.md](docs/INSTALL.md#5-backups).
+En los dos casos, `npm run restore -- <archivo>` te dice qué falta hoy y, con `--write`, vuelve a crear solo eso.
+Paso a paso: [docs/INSTALL.md](docs/INSTALL.md#5-respaldos).
 
-## FAQ
+## Preguntas frecuentes
 
 <details>
-<summary><b>Does it send my data to an AI?</b></summary>
+<summary><b>¿De verdad ahorra tokens?</b></summary>
 
-No. Bibliotecario calls no AI model. Your agent reads the board through the door, with the access you give it, like any other
-connector you add to Claude.
+Medimos lo que cuesta tener la puerta conectada y lo largas que son sus respuestas: está en
+[Lo que medimos](#lo-que-medimos), con el método. Lo que ahorra en tu trabajo real no lo medimos: depende de cuánto lee hoy tu
+agente para ubicarse. El mecanismo es simple: el estado de una app, lo que hizo la sesión anterior y el contexto de cada pendiente
+están en una llamada corta, en vez de repartidos en el repo, los chats y los correos.
 
 </details>
 
 <details>
-<summary><b>Can an agent change things without me?</b></summary>
+<summary><b>¿Manda mis datos a una IA?</b></summary>
 
-Not on a fresh install: the door is read-only until you set `DOOR_WRITES = "on"`. With writes on, each write uses the person's own
-sign-in and goes through the Firestore rules, only the owner moves a bug's state, and the owner can cut any connection in **Equipo**.
-
-</details>
-
-<details>
-<summary><b>Does it work with ChatGPT, Cursor, Codex or VS Code?</b></summary>
-
-Only Claude (claude.ai, the desktop app and Claude Code) is tested. VS Code, Codex and Cursor sign in through redirects the door
-accepts, so they should work; see [Other MCP clients](#connect-your-agent). ChatGPT is not tested and its redirect is not on the
-list. Reports are welcome.
+No. Bibliotecario no llama a ningún modelo de IA. Tu agente lee el tablero por la puerta, con el acceso que le des, como cualquier
+otro conector que le agregas a Claude.
 
 </details>
 
 <details>
-<summary><b>Why is the interface in Spanish?</b></summary>
+<summary><b>¿Un agente puede cambiar cosas sin mí?</b></summary>
 
-It was built for a Spanish-speaking team and used there every day before it was opened. An English interface is on the
-[roadmap](docs/ROADMAP.md); a translation layer is a welcome contribution.
-
-</details>
-
-<details>
-<summary><b>How many people and apps?</b></summary>
-
-One deployment is one team: the people on the list in **Equipo**, and as many apps as you add. It is made for a small team, and it
-has no sprints, boards or time tracking, on purpose.
+No en una instalación nueva: la puerta es de solo lectura hasta que pongas `DOOR_WRITES = "on"`. Con escrituras, cada una usa la
+sesión de la persona y pasa por las reglas de Firestore, solo el dueño mueve el estado de un fallo y el dueño puede cortar
+cualquier conexión en **Equipo**.
 
 </details>
 
 <details>
-<summary><b>What if I stop using it?</b></summary>
+<summary><b>¿Funciona con ChatGPT, Cursor, Codex o VS Code?</b></summary>
 
-Everything lives in your own Firebase project. `npm run backup` gives you all of it as compressed JSON, and `npm run restore` puts
-it back.
+Solo Claude (claude.ai, la app de escritorio y Claude Code) está probado. VS Code, Codex y Cursor entran por regresos que la
+puerta acepta, así que deberían funcionar; mira [Otros clientes MCP](#conecta-tu-agente). ChatGPT no está probado y su regreso no
+está en la lista. Los reportes son bienvenidos.
 
 </details>
 
-## Develop
+<details>
+<summary><b>¿Hay versión en inglés?</b></summary>
+
+Sí. El español es el idioma por defecto (se hizo para un equipo que habla español y se usó ahí cada día antes de abrirla), y la
+edición entera también habla inglés: pon `lang: 'en'` en `public/config.js` (o corre `npm run setup -- --lang en`) y despliega la
+web y el Worker. Cambian todas las pantallas, el inicio de sesión, los avisos, las fechas y la puerta MCP (descripciones de las
+herramientas, instrucciones y respuestas); los nombres de herramientas y parámetros no cambian. Lo que escribe tu equipo (tareas,
+fallos, notas) se queda en el idioma en que se escribió. Este README tiene su [versión en inglés](README.en.md), y la guía de
+instalación también ([docs/INSTALL.en.md](docs/INSTALL.en.md)).
+
+</details>
+
+<details>
+<summary><b>¿Cuántas personas y apps?</b></summary>
+
+Una instalación es un equipo: las personas de la lista en **Equipo**, y tantas apps como agregues. Está hecho para un equipo
+pequeño, y no tiene sprints, tableros kanban ni registro de horas, a propósito.
+
+</details>
+
+<details>
+<summary><b>¿Y si dejo de usarlo?</b></summary>
+
+Todo vive en tu propio proyecto de Firebase. `npm run backup` te lo da completo como JSON comprimido, y `npm run restore` lo
+vuelve a poner.
+
+</details>
+
+## Desarrollo
 
 ```
 npm ci
-npm run lint          # must be zero
-npm test              # Worker, rules of the web and the core screens in jsdom (no network)
-npm run test:rules    # Firestore rules in the emulator (Java + Firebase CLI)
+npm run lint          # en cero
+npm test              # Worker, reglas de la web y las pantallas en jsdom (sin red)
+npm run test:rules    # reglas de Firestore en el emulador (Java + CLI de Firebase)
+npm run measure       # los números de "Lo que medimos"
 ```
 
-The web is plain ES modules served as they are (`public/`), with the Firebase SDK from gstatic. Every screen is one file; logic
-without DOM lives in `*-rules.js` and is shared with the Worker and the tests. Colors are tokens (light and dark), touch targets are
-44 px, and the CSP drops inline `style` attributes (use `el()` from `ui.js`).
+La web son módulos ES servidos tal cual (`public/`), con el SDK de Firebase desde gstatic. Cada pantalla es un archivo; la lógica
+sin DOM vive en `*-rules.js` y la comparten el Worker y las pruebas. Los colores son tokens (claro y oscuro), las zonas de toque
+miden 44 px y la CSP descarta los atributos `style` en línea (usa `el()` de `ui.js`).
 
-**Add your own screens**: `public/extras.js` is where extra routes register (`extraRoutes`, `homeRoute`, and hooks for sign-in and
-sign-out). The core never imports a screen it does not own.
+**Agrega tus propias pantallas**: `public/extras.js` es donde se registran las rutas extra (`extraRoutes`, `homeRoute` y ganchos
+para entrar y salir). El núcleo nunca importa una pantalla que no es suya.
 
-## Roadmap and contributing
+## Hoja de ruta y cómo contribuir
 
-What may come next (listing the door in MCP directories, tested support for more agents, an English interface, a hosted version) is
-in [docs/ROADMAP.md](docs/ROADMAP.md). It is a proposal, not a promise. Ideas, bug reports and pull requests are welcome, in English
-or Spanish: see [CONTRIBUTING.md](CONTRIBUTING.md).
+Lo que puede venir (publicar la puerta en directorios MCP, soporte probado para más agentes, más idiomas, una versión
+alojada) está en [docs/ROADMAP.md](docs/ROADMAP.md). Es una propuesta, no una promesa. Las ideas, los reportes de fallos y los pull
+requests son bienvenidos, en español o en inglés: mira [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Español
+## Licencia
 
-**Tus agentes de IA te dejan decisiones, no pendientes sueltos.** Bibliotecario es un tablero privado para un equipo pequeño y sus
-agentes: las apps, las tareas que necesitan a una persona, los fallos que alguien sufrió, un **Resumen** de lo que te espera hoy y
-**Decidir**, para resolver una cosa a la vez con un toque. Claude se conecta por una puerta MCP: crea la tarea con su contexto, de
-dónde viene, las opciones y su recomendación, y después lee lo que decidiste.
-
-- Corre en los planes gratis de Firebase y Cloudflare Workers, en tus propias cuentas. Sin build, sin servidor propio y sin factura
-  de IA.
-- La puerta empieza en **solo lectura**; las escrituras se encienden con `npm run setup -- --writes on`.
-- Solo Claude está probado como cliente MCP. Los respaldos van a tu computadora y, si quieres, a Cloudflare R2.
-- Para instalarlo sigue los pasos de [Install](#install-about-15-minutes) o [docs/INSTALL.md](docs/INSTALL.md). Las ideas y los
-  arreglos son bienvenidos: abre un issue o un PR.
-
-## License
-
-MIT, see [LICENSE](LICENSE).
+MIT, mira [LICENSE](LICENSE).
 
 Built by [Fluxo Tech AI](https://fluxotechai.com).

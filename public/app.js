@@ -11,7 +11,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import { collection, doc } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { openDb, readDocs, readDoc, onFresh, clearDeviceCache, baseOf, forget } from './data.js';
-import { $, el } from './ui.js';
+import { $, el, translateStatic } from './ui.js';
 import { sameOriginAuth } from './config.js';
 import { renderNotePhoto } from './note-photo.js';
 import { renderTasks } from './tasks.js';
@@ -30,6 +30,7 @@ import { inSpace, useSpace, spaceAllows, SPACE_NAV, SPACE_TABS } from './space-r
 import { enterSpace, renderSpaceHome } from './space.js';
 import { renderTeam } from './team.js';
 import * as extras from './extras.js';
+import { tx, lang, locale } from './i18n.js';
 
 const EMAIL_KEY = 'bibliotecario.emailForSignIn';
 const SYNC_STALE_HOURS = 36; // the nightly task runs every 24 h
@@ -54,6 +55,7 @@ async function boot() {
   }
   // The menu (sidebar, phone bar and section screens) comes from nav-rules.js; icons live in icons.js and the HTML only marks where they go.
   buildNav();
+  translateStatic(document);
   for (const slot of document.querySelectorAll('[data-icon]')) slot.replaceChildren(icon(slot.dataset.icon));
   $('search-open').hidden = CORE;
   // GSAP starts loading now, without waiting for anything and without blocking the first paint.
@@ -67,7 +69,7 @@ async function boot() {
     persistence: [indexedDBLocalPersistence, browserLocalPersistence],
     popupRedirectResolver: browserPopupRedirectResolver,
   });
-  auth.languageCode = 'es';
+  auth.languageCode = lang();
   state.db = openDb(app);
 
   if (isSignInWithEmailLink(auth, location.href)) {
@@ -101,7 +103,7 @@ async function boot() {
       const root = CORE ? null : await enterSpace(state.db, user); // the public edition has no spaces
       if (!root) {
         await signOut(auth);
-        $('login-msg').textContent = 'Ese correo no tiene acceso. Pide que te inviten.';
+        $('login-msg').textContent = tx('Ese correo no tiene acceso. Pide que te inviten.');
         return;
       }
       state.db = root;
@@ -145,8 +147,8 @@ async function signInWithGoogle(auth) {
 
 function googleError(err) {
   if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(err.code)) return '';
-  if (err.code === 'auth/operation-not-allowed') return 'Entrar con Google aún no está activado. Usa el enlace por correo.';
-  return `No se pudo entrar con Google (${err.code || 'error'}). Prueba con el enlace por correo.`;
+  if (err.code === 'auth/operation-not-allowed') return tx('Entrar con Google aún no está activado. Usa el enlace por correo.');
+  return tx('No se pudo entrar con Google ({code}). Prueba con el enlace por correo.', { code: err.code || 'error' });
 }
 
 /** "Cerrar sesión" also wipes what this device kept for speed (Firestore cache + Worker answers). */
@@ -164,11 +166,11 @@ async function requestLink(auth) {
   try {
     await sendSignInLinkToEmail(auth, email, { url: `${location.origin}/`, handleCodeInApp: true });
     try { localStorage.setItem(EMAIL_KEY, email); } catch { /* private mode */ }
-    msg.textContent = 'Listo. Revisa tu correo y abre el enlace en este mismo navegador.';
+    msg.textContent = tx('Listo. Revisa tu correo y abre el enlace en este mismo navegador.');
   } catch (err) {
     msg.textContent = err.code === 'auth/quota-exceeded'
-      ? 'Se acabaron los enlaces por correo de hoy (límite del plan gratis). Entra con Google.'
-      : `No se pudo enviar el enlace (${err.code || 'error'}).`;
+      ? tx('Se acabaron los enlaces por correo de hoy (límite del plan gratis). Entra con Google.')
+      : tx('No se pudo enviar el enlace ({code}).', { code: err.code || 'error' });
   } finally {
     $('login-submit').disabled = false;
   }
@@ -187,13 +189,13 @@ function initPasteLink(auth) {
     const link = $('paste-link').value.trim();
     let email = $('login-email').value.trim().toLowerCase();
     try { email ||= localStorage.getItem(EMAIL_KEY) || ''; } catch { /* private mode */ }
-    if (!email) { $('login-msg').textContent = 'Escribe arriba tu correo y luego pega el enlace.'; return; }
-    if (!isSignInWithEmailLink(auth, link)) { $('login-msg').textContent = 'Ese no parece el enlace del correo. Cópialo completo.'; return; }
+    if (!email) { $('login-msg').textContent = tx('Escribe arriba tu correo y luego pega el enlace.'); return; }
+    if (!isSignInWithEmailLink(auth, link)) { $('login-msg').textContent = tx('Ese no parece el enlace del correo. Cópialo completo.'); return; }
     try {
       await signInWithEmailLink(auth, email, link);
       try { localStorage.removeItem(EMAIL_KEY); } catch { /* ignore */ }
     } catch (err) {
-      $('login-msg').textContent = `El enlace no sirvió (${err.code || 'error'}). Pide uno nuevo.`;
+      $('login-msg').textContent = tx('El enlace no sirvió ({code}). Pide uno nuevo.', { code: err.code || 'error' });
     }
   });
 }
@@ -204,7 +206,7 @@ async function completeEmailLink(auth) {
   if (!email) {
     // Link opened on another device/browser: ask for the address again via the form.
     showScreen('view-login');
-    $('login-msg').textContent = 'Confirma tu correo para terminar de entrar.';
+    $('login-msg').textContent = tx('Confirma tu correo para terminar de entrar.');
     email = await new Promise((resolve) => {
       $('login-form').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -217,7 +219,7 @@ async function completeEmailLink(auth) {
     await signInWithEmailLink(auth, email, location.href);
     try { localStorage.removeItem(EMAIL_KEY); } catch { /* ignore */ }
   } catch (err) {
-    $('login-msg').textContent = `El enlace no sirvió (${err.code || 'error'}). Pide uno nuevo.`;
+    $('login-msg').textContent = tx('El enlace no sirvió ({code}). Pide uno nuevo.', { code: err.code || 'error' });
   }
   history.replaceState(null, '', '/');
 }
@@ -266,12 +268,12 @@ function showSyncStatus(m) {
   const syncedAt = m.synced_at?.toDate?.() || null;
   const failedAt = m.status === 'failed' ? m.failed_at?.toDate?.() : null;
   const stale = syncedAt && Date.now() - syncedAt.getTime() > SYNC_STALE_HOURS * 3600e3;
-  const when = (d) => d.toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (d) => d.toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
   let alert = '';
   if (failedAt) {
-    alert = `Sync: falló el ${when(failedAt)}${m.failed_step ? ` (${m.failed_step})` : ''}. Datos del ${syncedAt ? when(syncedAt) : '—'}.`;
+    alert = tx('Sync: falló el {when}{step}. Datos del {data}.', { when: when(failedAt), step: m.failed_step ? ` (${m.failed_step})` : '', data: syncedAt ? when(syncedAt) : '—' });
   } else if (stale) {
-    alert = `Sync: atrasado. Última vez el ${when(syncedAt)}; la tarea nocturna no ha corrido.`;
+    alert = tx('Sync: atrasado. Última vez el {when}; la tarea nocturna no ha corrido.', { when: when(syncedAt) });
   }
   $('sync-info').textContent = alert || (syncedAt ? `Sync: ${when(syncedAt)}` : '');
   $('sync-info').classList.toggle('sync-bad', Boolean(alert));
@@ -329,7 +331,7 @@ function route({ refresh = false } = {}) {
   }
   const back = inSpace() ? null : backSection(hash);
   $('nav-back').hidden = !back;
-  if (back) { $('nav-back').href = `#/s/${back.id}`; $('nav-back').setAttribute('aria-label', `Volver a ${back.label}`); }
+  if (back) { $('nav-back').href = `#/s/${back.id}`; $('nav-back').setAttribute('aria-label', tx('Volver a {where}', { where: back.label })); }
   if (bellPending && !refresh) { bellPending = false; setTimeout(() => window.dispatchEvent(new CustomEvent('bell:open')), 0); }
   const content = $('content');
   const restoreY = refresh ? 0 : scrolls.go(hash, window.scrollY);
@@ -353,8 +355,8 @@ function route({ refresh = false } = {}) {
     console.error(err);
     reportError(err);
     if (refresh || seq !== routeSeq) return;
-    view.replaceChildren(el('div', { class: 'tn-error', role: 'alert' }, el('p', {}, 'No se pudo cargar esta sección. Revisa tu conexión.'),
-      el('button', { type: 'button', class: 'ghost', onclick: () => route() }, 'Reintentar')));
+    view.replaceChildren(el('div', { class: 'tn-error', role: 'alert' }, el('p', {}, tx('No se pudo cargar esta sección. Revisa tu conexión.')),
+      el('button', { type: 'button', class: 'ghost', onclick: () => route() }, tx('Reintentar'))));
   });
 }
 
@@ -374,11 +376,11 @@ function buildNav() {
 }
 
 // Installable app (PWA). The worker never caches app code, so updates are immediate.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(lang() === 'en' ? '/sw.js?lang=en' : '/sw.js').catch(() => {});
 
 boot().catch((err) => {
   console.error(err);
   reportError(err);
-  $('boot').replaceChildren(el('div', { class: 'tn-error', role: 'alert' }, el('p', {}, 'No se pudo iniciar. Revisa tu conexión.'),
-    el('button', { type: 'button', class: 'ghost', onclick: () => location.reload() }, 'Reintentar')));
+  $('boot').replaceChildren(el('div', { class: 'tn-error', role: 'alert' }, el('p', {}, tx('No se pudo iniciar. Revisa tu conexión.')),
+    el('button', { type: 'button', class: 'ghost', onclick: () => location.reload() }, tx('Reintentar'))));
 });

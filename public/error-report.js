@@ -3,6 +3,7 @@
 import { callAi } from './ai.js';
 import { errorPayload, shouldReport } from './error-rules.js';
 import { el } from './ui.js';
+import { tx } from './i18n.js';
 
 const MAX_PER_PAGE = 3;
 let sent = 0;
@@ -45,4 +46,4 @@ export const takeFailures = () => { const f = [...new Set(failures)]; failures =
 
 /** El aviso pequeño: qué no cargó y Reintentar, que repinta la ruta actual (app.js escucha `bibliotecario:retry`). */
 export const loadNotice = (labels, onRetry = () => window.dispatchEvent(new Event('bibliotecario:retry'))) => el('p', { class: 'notice load-failed', role: 'status' },
-  `No se pudo cargar ${labels.join(', ')}. `, el('button', { type: 'button', class: 'ghost small', onclick: onRetry }, 'Reintentar'));
+  tx('No se pudo cargar {what}. ', { what: labels.join(', ') }), el('button', { type: 'button', class: 'ghost small', onclick: onRetry }, tx('Reintentar')));

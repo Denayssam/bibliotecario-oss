@@ -7,6 +7,7 @@ import {
 import { el } from './ui.js';
 import { baseOf } from './data.js';
 import { icon } from './icons.js';
+import { tx } from './i18n.js';
 
 const MAX_SIDE = 1600;
 const MAX_CHARS = 900000; // stays under the rules limit (950 000) with room to spare
@@ -27,7 +28,7 @@ export async function compress(file) {
     if (data.length <= MAX_CHARS) return { data, mime: 'image/jpeg', width: w, height: h };
     side = Math.round(side * 0.8);
   }
-  throw new Error('La imagen es demasiado grande incluso comprimida.');
+  throw new Error(tx('La imagen es demasiado grande incluso comprimida.'));
 }
 
 /** Saves compressed photos; returns their ids. */
@@ -54,15 +55,15 @@ export function photoStrip(db, ids) {
   if (!ids?.length) return null;
   const strip = el('div', { class: 'photo-strip' });
   for (const id of ids) {
-    const img = el('img', { alt: 'Foto adjunta', loading: 'lazy' });
-    const a = el('a', { href: '#', class: 'photo-thumb', title: 'Ver en grande' }, img);
-    loadPhoto(db, id).then((data) => { if (data) img.src = data; else a.replaceChildren('sin foto'); });
+    const img = el('img', { alt: tx('Foto adjunta'), loading: 'lazy' });
+    const a = el('a', { href: '#', class: 'photo-thumb', title: tx('Ver en grande') }, img);
+    loadPhoto(db, id).then((data) => { if (data) img.src = data; else a.replaceChildren(tx('sin foto')); });
     a.addEventListener('click', async (e) => {
       e.preventDefault();
       const data = await loadPhoto(db, id);
       if (!data) return;
       const w = window.open();
-      if (w) { w.document.title = 'Captura'; w.document.body.style.cssText = 'margin:0;background:#000;display:grid;place-items:center;min-height:100vh'; const im = w.document.createElement('img'); im.src = data; im.style.maxWidth = '100%'; w.document.body.append(im); }
+      if (w) { w.document.title = tx('Captura'); w.document.body.style.cssText = 'margin:0;background:#000;display:grid;place-items:center;min-height:100vh'; const im = w.document.createElement('img'); im.src = data; im.style.maxWidth = '100%'; w.document.body.append(im); }
     });
     strip.append(a);
   }
@@ -79,12 +80,12 @@ export function photoPicker(pasteTarget) {
   const msg = el('p', { class: 'notice', role: 'status' });
   const input = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
   const camera = el('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
-  const paint = () => thumbs.replaceChildren(...photos.map((p, i) => el('div', { class: 'photo-thumb' }, el('img', { src: p.data, alt: `Foto ${i + 1}` }),
-    el('button', { type: 'button', class: 'photo-remove', 'aria-label': 'Quitar foto', onclick: () => { photos.splice(i, 1); paint(); } }, '×'))));
+  const paint = () => thumbs.replaceChildren(...photos.map((p, i) => el('div', { class: 'photo-thumb' }, el('img', { src: p.data, alt: tx('Foto {n}', { n: i + 1 }) }),
+    el('button', { type: 'button', class: 'photo-remove', 'aria-label': tx('Quitar foto'), onclick: () => { photos.splice(i, 1); paint(); } }, '×'))));
   async function add(files) {
     for (const f of files) {
       if (!f.type.startsWith('image/')) continue;
-      if (photos.length >= MAX_PHOTOS) { msg.textContent = `Máximo ${MAX_PHOTOS} fotos.`; break; }
+      if (photos.length >= MAX_PHOTOS) { msg.textContent = tx('Máximo {n} fotos.', { n: MAX_PHOTOS }); break; }
       try { photos.push(await compress(f)); msg.textContent = ''; } catch (err) { msg.textContent = friendlyError(err); }
     }
     paint();
@@ -96,9 +97,9 @@ export function photoPicker(pasteTarget) {
   });
   const node = el('div', { class: 'photo-picker' },
     el('div', { class: 'row' },
-      el('button', { type: 'button', class: 'ghost small', onclick: () => input.click() }, icon('plus'), 'Fotos o capturas'),
-      el('button', { type: 'button', class: 'ghost small mobile-only', onclick: () => camera.click() }, 'Cámara'),
-      el('span', { class: 'muted small' }, 'o pega una captura con Ctrl/Cmd + V')),
+      el('button', { type: 'button', class: 'ghost small', onclick: () => input.click() }, icon('plus'), tx('Fotos o capturas')),
+      el('button', { type: 'button', class: 'ghost small mobile-only', onclick: () => camera.click() }, tx('Cámara')),
+      el('span', { class: 'muted small' }, tx('o pega una captura con Ctrl/Cmd + V'))),
     input, camera, thumbs, msg);
   return { node, getPhotos: () => photos.slice() };
 }

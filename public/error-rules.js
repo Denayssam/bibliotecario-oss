@@ -1,8 +1,12 @@
+import { tx, lang } from './i18n.js';
 // Errores: reglas puras, sin DOM ni red, probadas en worker/test/error-rules.test.mjs.
 // - friendlyError: lo que se le muestra a una persona cuando algo falla (nunca el mensaje crudo de JavaScript).
 // - errorPayload / shouldReport: qué manda la web al Worker (/client-error) cuando se le rompe algo, y qué es ruido que no se manda.
 
 const NETWORK = /failed to fetch|networkerror|load failed|network request failed|err_internet_disconnected|sin conexi[oó]n/i;
+// The English edition's own words for it (its "Sin conexión…" texts read "No connection…"); Spanish keeps the list above.
+const NETWORK_EN = /no connection/i;
+const isNetwork = (msg) => NETWORK.test(msg) || (lang() === 'en' && NETWORK_EN.test(msg));
 const PERMISSION = /permission-denied|missing or insufficient permissions/i;
 // Mensajes de motor de JavaScript: no sirven para una persona.
 const TECHNICAL = /\b(undefined|null|NaN|is not a function|is not defined|is not iterable|Cannot (read|set|access|destructure)|Unexpected (token|end)|not valid JSON|TypeError|ReferenceError|RangeError|SyntaxError)\b/i;
@@ -16,10 +20,10 @@ export const MESSAGES = {
 /** Texto para la persona. Los errores que la app escribe a propósito (en español, claros) pasan tal cual; los de JavaScript o de red, no. */
 export function friendlyError(err) {
   const msg = String(err?.message ?? err ?? '').trim();
-  if (err?.code === 'permission-denied' || PERMISSION.test(msg)) return MESSAGES.permission;
-  if (NETWORK.test(msg)) return MESSAGES.network;
+  if (err?.code === 'permission-denied' || PERMISSION.test(msg)) return tx(MESSAGES.permission);
+  if (isNetwork(msg)) return tx(MESSAGES.network);
   const engine = err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError;
-  if (!msg || engine || TECHNICAL.test(msg)) return MESSAGES.generic;
+  if (!msg || engine || TECHNICAL.test(msg)) return tx(MESSAGES.generic);
   return msg;
 }
 

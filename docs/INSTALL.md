@@ -1,159 +1,167 @@
-# Install Bibliotecario
+# Instalar Bibliotecario
 
-Three pieces, all on free plans: **Firebase** (the web, Google sign-in and the database), **Cloudflare Workers** (the MCP door for
-Claude and a few calls of the web) and **your computer** (setup and backups). About 15 minutes.
+**Español** · [English](INSTALL.en.md)
 
-Before you start: a Google account, a Cloudflare account, Node 22 or newer, and the Firebase CLI (`npm i -g firebase-tools`, then
-`firebase login`).
+Tres piezas, todas en planes gratis: **Firebase** (la web, el inicio de sesión con Google y la base de datos), **Cloudflare
+Workers** (la puerta MCP para Claude y unas pocas llamadas de la web) y **tu computadora** (la configuración y los respaldos). Unos
+15 minutos.
+
+Antes de empezar: una cuenta de Google, una de Cloudflare, Node 22 o más nuevo y la CLI de Firebase (`npm i -g firebase-tools`, y
+luego `firebase login`).
 
 ## 1. Firebase
 
-1. Go to the [Firebase console](https://console.firebase.google.com) and **Add project**. Google Analytics is not needed.
-   Write down the **project id** (Project settings → General), for example `my-team-board`.
-2. **Build → Authentication → Get started → Sign-in method**: enable **Google**. Optionally enable **Email/Password → Email link**
-   too (a fallback sign-in; the free plan limits how many links go out per day).
-3. **Build → Firestore Database → Create database**, in production mode, in the region closest to your team. The rules come from
-   this repo in step 3; until then nobody can read anything.
-4. **Build → Hosting → Get started**. You do not need to follow its CLI steps: `npm run setup -- --deploy` publishes the web.
-5. **Project settings → General → Your apps → Add app → Web** (any nickname, no Hosting checkbox needed). Firebase Hosting then
-   serves the web config at `/__/firebase/init.json`, which the app reads: nothing to paste in the code.
+1. Entra a la [consola de Firebase](https://console.firebase.google.com) y elige **Add project**. No hace falta Google Analytics.
+   Anota el **id del proyecto** (Project settings → General), por ejemplo `mi-tablero`.
+2. **Build → Authentication → Get started → Sign-in method**: activa **Google**. Si quieres, activa también **Email/Password →
+   Email link** (un inicio de respaldo; el plan gratis limita cuántos enlaces salen por día).
+3. **Build → Firestore Database → Create database**, en modo producción, en la región más cercana a tu equipo. Las reglas salen de
+   este repo en el paso 3; mientras tanto nadie puede leer nada.
+4. **Build → Hosting → Get started**. No necesitas seguir sus pasos de la CLI: `npm run setup -- --deploy` publica la web.
+5. **Project settings → General → Your apps → Add app → Web** (cualquier apodo, sin marcar Hosting). Desde ahí Firebase Hosting
+   sirve la configuración web en `/__/firebase/init.json`, que la app lee: no hay nada que pegar en el código.
 
 ## 2. Cloudflare
 
-**With the button** (README): it forks the repo into your GitHub, creates the Worker `bibliotecario`, a KV namespace (`USAGE`) and a
-D1 database (`bibliotecario`), and deploys. When it asks for the variables, use your Firebase project id and
-`https://<project-id>.web.app` (or your own domain), and leave `DOOR_WRITES` as `off` (section 4). At the end you get the Worker address, like
-`https://bibliotecario.<your-account>.workers.dev`.
+**Con el botón** (en el README): hace un fork del repo en tu GitHub, crea el Worker `bibliotecario`, un espacio de KV (`USAGE`) y
+una base D1 (`bibliotecario`), y despliega. Cuando te pida las variables, usa el id de tu proyecto de Firebase y
+`https://<id-del-proyecto>.web.app` (o tu propio dominio), y deja `DOOR_WRITES` en `off` (sección 4). Al final te da la dirección
+del Worker, como `https://bibliotecario.<tu-cuenta>.workers.dev`.
 
-The button link is `https://deploy.workers.cloudflare.com/?url=<repo url>`: put your fork's URL there in the README.
+El enlace del botón es `https://deploy.workers.cloudflare.com/?url=<url del repo>`: pon ahí la URL de tu fork en el README.
 
-**By hand**, from the repo folder:
+**A mano**, desde la carpeta del repo:
 
 ```
 npx wrangler@4 login
-npx wrangler@4 kv namespace create USAGE        # paste the id it prints under [[kv_namespaces]] in wrangler.toml
-npx wrangler@4 d1 create bibliotecario          # paste the database_id under [[d1_databases]]
+npx wrangler@4 kv namespace create USAGE        # pega el id que imprime bajo [[kv_namespaces]] en wrangler.toml
+npx wrangler@4 d1 create bibliotecario          # pega el database_id bajo [[d1_databases]]
 npx wrangler@4 deploy
 ```
 
-The Worker creates its three D1 tables by itself the first time it runs (`worker/schema.sql` lists them). It needs no secret.
+El Worker crea sus tres tablas de D1 solo, la primera vez que corre (`worker/schema.sql` las lista). No necesita ningún secreto.
 
-## 3. Connect them and publish the web
+## 3. Conéctalas y publica la web
 
 ```
 npm ci
-npm run setup -- --project <project-id> --worker https://bibliotecario.<your-account>.workers.dev --tz America/Mexico_City \
-                 --owner you@example.com --name "You" --deploy
+npm run setup -- --project <id-del-proyecto> --worker https://bibliotecario.<tu-cuenta>.workers.dev --tz America/Mexico_City \
+                 --owner tu@example.com --name "Tu nombre" --deploy
 ```
 
-- Without flags it asks for each value. `--tz` is your team's time zone (an IANA name): every "day" in the app is a day there.
-- It writes `public/config.js`, `wrangler.toml` (the two vars), `firebase.json` (its Content-Security-Policy allows your Worker)
-  and `.firebaserc`. Commit them; none holds a secret.
-- `--deploy` publishes the Firestore rules and the web. `--owner` adds you as the first owner, with your Firebase CLI login.
-- `--writes on|off` decides whether AI agents may write through the MCP door (section 4). Without it, what `wrangler.toml` says stays:
-  `off` in a new install. `--backup r2|local` turns the Worker's R2 backup on or off (section 5).
-- If the Worker was deployed before you had these values, deploy it again (`npx wrangler@4 deploy`), or set `FIREBASE_PROJECT_ID`
-  and `WEB_ORIGIN` in the Cloudflare dashboard (Workers → bibliotecario → Settings → Variables).
+- Sin banderas te pregunta cada valor. `--tz` es la zona horaria de tu equipo (un nombre IANA): cada "día" de la app es un día ahí.
+- Escribe `public/config.js`, `wrangler.toml` (las dos variables), `firebase.json` (su Content-Security-Policy permite tu Worker) y
+  `.firebaserc`. Haz commit de ellos; ninguno lleva un secreto.
+- `--deploy` publica las reglas de Firestore y la web. `--owner` te agrega como primer dueño, con tu sesión de la CLI de Firebase.
+- `--writes on|off` decide si los agentes de IA pueden escribir por la puerta MCP (sección 4). Sin la bandera se queda lo que diga
+  `wrangler.toml`: `off` en una instalación nueva. `--backup r2|local` enciende o apaga el respaldo del Worker a R2 (sección 5).
+- `--lang es|en` es el idioma de la web y de la puerta MCP (`lang` en `public/config.js`): `es` por defecto, `en` para un equipo que
+  trabaja en inglés. Sin la bandera se queda el que haya. Si lo cambias, despliega otra vez la web y el Worker.
+- Si el Worker se desplegó antes de que tuvieras estos valores, despliégalo otra vez (`npx wrangler@4 deploy`), o pon
+  `FIREBASE_PROJECT_ID` y `WEB_ORIGIN` en el panel de Cloudflare (Workers → bibliotecario → Settings → Variables).
 
-Open `https://<project-id>.web.app`, sign in with Google and add your first app. Invite the rest of the team in **Equipo**: they
-sign in with the Google account of the address you typed. If nobody can get in, `npm run members -- owner <email> <Name>` adds
-someone from your computer.
+Abre `https://<id-del-proyecto>.web.app`, entra con Google y agrega tu primera app. Invita al resto del equipo en **Equipo**:
+entran con la cuenta de Google del correo que escribiste. Si nadie logra entrar, `npm run members -- owner <correo> <Nombre>` agrega
+a alguien desde tu computadora.
 
-**Your own domain** (optional): Hosting → Add custom domain, then `npm run setup -- --domain app.your-team.com --deploy` and add the
-domain to Authentication → Settings → Authorized domains. Google sign-in then runs on your domain (needed by Safari and the
-installed iPhone app); add `https://<your-domain>/__/auth/handler` to the authorized redirect URIs of the "Web client" in Google
-Cloud console → APIs & Services → Credentials.
+**Tu propio dominio** (opcional): Hosting → Add custom domain, luego `npm run setup -- --domain app.tu-equipo.com --deploy` y agrega
+el dominio en Authentication → Settings → Authorized domains. Así el inicio con Google corre en tu dominio (lo necesitan Safari y la
+app instalada en iPhone); agrega `https://<tu-dominio>/__/auth/handler` a las URI de redirección autorizadas del "Web client" en la
+consola de Google Cloud → APIs & Services → Credentials.
 
-## 4. Connect your agents
+## 4. Conecta tus agentes
 
-Claude → **Settings → Connectors → Add custom connector** → `https://<your-worker>/mcp`. It opens your web's `/conectar` page: sign
-in with your team account and approve. Each person connects their own Claude; the owner sees every connection in **Equipo** and can
-cut any of them. A connection can be read-only.
+Claude → **Settings → Connectors → Add custom connector** → `https://<tu-worker>/mcp`. Se abre la página `/conectar` de tu web:
+entra con la cuenta del equipo y aprueba. Cada persona conecta su propio Claude; el dueño ve cada conexión en **Equipo** y puede
+cortar cualquiera. Una conexión puede ser de solo lectura.
 
-Claude Code: `claude mcp add --transport http bibliotecario https://<your-worker>/mcp`, then `/mcp` to sign in. Other clients and
-what is tested: README, "Agents".
+Claude Code: `claude mcp add --transport http bibliotecario https://<tu-worker>/mcp`, y luego `/mcp` para entrar. Otros clientes y
+qué está probado: [Conecta tu agente](../README.md#conecta-tu-agente) en el README.
 
-**Writes through the door.** The Worker var `DOOR_WRITES` decides it, and it ships as `"off"`: agents can read apps, tasks and bugs,
-and every write tool (`report_bug`, `add_note`, `comment_bug`, `reply_task`, `create_task`, `close_task`, `take_task`,
-`set_bug_status`) is not published and answers that the door is read-only. To turn writes on:
+**Escrituras por la puerta.** Las decide la variable `DOOR_WRITES` del Worker, que viene en `"off"`: los agentes pueden leer apps,
+tareas y fallos, y ninguna herramienta que escribe (`report_bug`, `add_note`, `comment_bug`, `reply_task`, `create_task`,
+`close_task`, `take_task`, `set_bug_status`) se publica; si la llaman, contesta que la puerta es de solo lectura. Para encender las
+escrituras:
 
 ```
 npm run setup -- --writes on
 npx wrangler@4 deploy
 ```
 
-Change it in `wrangler.toml` (setup does that), not only in the Cloudflare dashboard: the next `wrangler deploy` puts back what
-`wrangler.toml` says. With writes on, the Firestore rules still check every write with the person's own session, as they do for the
-web.
+Cámbialo en `wrangler.toml` (setup lo hace), no solo en el panel de Cloudflare: el siguiente `wrangler deploy` vuelve a poner lo que
+diga `wrangler.toml`. Con escrituras, las reglas de Firestore revisan igual cada escritura con la sesión de la persona, como lo
+hacen para la web.
 
-## 5. Backups
+## 5. Respaldos
 
-Two ways, and you can use both: **local** (your computer, the default) or **Cloudflare R2** (the Worker, every day). Both write the
-same file, so the same restore works for either.
+Dos formas, y puedes usar las dos: **local** (tu computadora, la opción por defecto) o **Cloudflare R2** (el Worker, cada día). Las
+dos escriben el mismo archivo, así que la misma restauración sirve para cualquiera.
 
 ### Local
 
-From your computer, with your Firebase CLI login and `npx wrangler@4 login`:
+Desde tu computadora, con tu sesión de la CLI de Firebase y `npx wrangler@4 login`:
 
 ```
-npm run backup                     # Firestore + D1, gzip, in ~/bibliotecario-respaldos (keeps the last 30)
-npm run restore -- <file.json.gz>  # what is missing today; add --write to re-create only that
-npm run restore:d1 -- <file.sql.gz>
+npm run backup                         # Firestore + D1, gzip, en ~/bibliotecario-respaldos (guarda los últimos 30)
+npm run restore -- <archivo.json.gz>   # qué falta hoy; agrega --write para volver a crear solo eso
+npm run restore:d1 -- <archivo.sql.gz>
 ```
 
-Each backup is loaded into an empty database before it is kept: if it could not be restored, the command fails. Set
-`BIBLIOTECARIO_BACKUP_COPY=/path/on/another/disk` to keep a second copy. Run `npm run backup` from a scheduled task (cron, Task
-Scheduler or launchd) once a day.
+Cada respaldo se carga en una base vacía antes de guardarse: si no se pudiera restaurar, el comando falla. Pon
+`BIBLIOTECARIO_BACKUP_COPY=/ruta/en/otro/disco` para guardar una segunda copia. Corre `npm run backup` desde una tarea programada
+(cron, el Programador de tareas o launchd) una vez al día.
 
 ### Cloudflare R2
 
-The Worker saves `members`, `projects`, `tasks` and `notes` (with their comments) every day at 09:17 UTC, gzipped, under
-`firestore/` in a bucket, and keeps the last 30. It reads the file back before keeping it and never keeps an empty one. Bug photos
-and the D1 tables (connections, task turns, counters) stay in the local backup only.
+El Worker guarda `members`, `projects`, `tasks` y `notes` (con sus comentarios) cada día a las 09:17 UTC, en gzip, bajo
+`firestore/` en un bucket, y se queda con los últimos 30. Vuelve a leer el archivo antes de guardarlo y nunca guarda uno vacío.
+Las fotos de los fallos y las tablas de D1 (conexiones, turnos de tareas, contadores) quedan solo en el respaldo local.
 
-What to know first:
+Lo que hay que saber antes:
 
-- **R2 must be enabled on your Cloudflare account** (dashboard → R2 → Overview). Cloudflare asks for a payment method before it
-  enables R2, even if you stay inside the free tier (10 GB of storage a month). A small team's backups are far below that, but it
-  is your account and your card: check Cloudflare's R2 pricing page.
-- **The backup needs to read Firestore without a person**, so it uses a Google service account. Make one that can only read:
-  Google Cloud console → your Firebase project → IAM & Admin → Service accounts → Create, role **Cloud Datastore Viewer**, then
-  Keys → Add key → JSON. Some organizations block keys; then use the local backup.
-- **Encryption:** R2 encrypts every object at rest (AES-256). The backup adds no key of its own, so whoever can read the bucket can
-  read the backup: keep the bucket private (the default) and your Cloudflare account to the people who own the data.
-- On the Workers free plan a run has little CPU time (10 ms, with some slack). That is fine for a small board; if the cron log shows
-  "Exceeded CPU limit", use the local backup or the Workers paid plan.
+- **R2 tiene que estar activado en tu cuenta de Cloudflare** (panel → R2 → Overview). Cloudflare pide un medio de pago antes de
+  activar R2, aunque te quedes dentro de la capa gratis (10 GB de almacenamiento al mes). Los respaldos de un equipo pequeño quedan
+  muy por debajo, pero es tu cuenta y tu tarjeta: revisa la página de precios de R2 de Cloudflare.
+- **El respaldo tiene que leer Firestore sin una persona**, así que usa una cuenta de servicio de Google. Crea una que solo pueda
+  leer: consola de Google Cloud → tu proyecto de Firebase → IAM & Admin → Service accounts → Create, rol **Cloud Datastore
+  Viewer**, luego Keys → Add key → JSON. Algunas organizaciones bloquean las llaves; entonces usa el respaldo local.
+- **Cifrado:** R2 cifra cada objeto en reposo (AES-256). El respaldo no agrega una llave propia, así que quien pueda leer el bucket
+  puede leer el respaldo: deja el bucket privado (así viene) y tu cuenta de Cloudflare solo para quienes son dueños de los datos.
+- En el plan gratis de Workers una ejecución tiene poco tiempo de CPU (10 ms, con algo de margen). Alcanza para un tablero pequeño;
+  si el registro del cron dice "Exceeded CPU limit", usa el respaldo local o el plan de pago de Workers.
 
-Turn it on:
+Para encenderlo:
 
 ```
-npm run setup -- --backup r2                      # uncomments the bucket and the cron in wrangler.toml
+npm run setup -- --backup r2                        # descomenta el bucket y el cron en wrangler.toml
 npx wrangler@4 r2 bucket create bibliotecario-backups
-npx wrangler@4 secret put FIREBASE_SERVICE_ACCOUNT  # paste the whole JSON key file when it asks
+npx wrangler@4 secret put FIREBASE_SERVICE_ACCOUNT  # pega el archivo JSON de la llave completo cuando lo pida
 npx wrangler@4 deploy
 ```
 
-(If your fork already had the R2 lines uncommented when you pressed "Deploy to Cloudflare", the button creates the bucket for you.)
-Without the bucket or the secret the cron does nothing. Each run shows in Cloudflare → Workers → bibliotecario → Logs
-(`backup_ok`, `backup_skipped` or the error). `npm run setup -- --backup local` turns it off; the files already in R2 stay there.
+(Si tu fork ya tenía las líneas de R2 descomentadas cuando apretaste "Deploy to Cloudflare", el botón crea el bucket por ti.) Sin
+el bucket o sin el secreto el cron no hace nada. Cada ejecución sale en Cloudflare → Workers → bibliotecario → Logs (`backup_ok`,
+`backup_skipped` o el error). `npm run setup -- --backup local` lo apaga; los archivos que ya están en R2 se quedan ahí.
 
-Delete the JSON key file from your computer once the secret is set: the secret is the only copy the Worker needs.
+Borra el archivo JSON de la llave de tu computadora en cuanto el secreto esté puesto: el secreto es la única copia que el Worker
+necesita.
 
-### Restore
+### Restaurar
 
-From a local backup, or from R2 after downloading the file (find its name in the dashboard: R2 → bibliotecario-backups →
-`firestore/`, the newest is last):
+Desde un respaldo local, o desde R2 después de bajar el archivo (busca su nombre en el panel: R2 → bibliotecario-backups →
+`firestore/`, el más nuevo va al final):
 
 ```
-npx wrangler@4 r2 object get bibliotecario-backups/firestore/<file>.json.gz --file backup.json.gz --remote
-npm run restore -- backup.json.gz            # lists what is missing today, writes nothing
-npm run restore -- backup.json.gz --write    # re-creates only what is missing; never overwrites or deletes
+npx wrangler@4 r2 object get bibliotecario-backups/firestore/<archivo>.json.gz --file respaldo.json.gz --remote
+npm run restore -- respaldo.json.gz            # lista lo que falta hoy, no escribe nada
+npm run restore -- respaldo.json.gz --write    # vuelve a crear solo lo que falta; nunca sobrescribe ni borra
 ```
 
-`--only tasks,notes` limits it to some collections. The restore runs from your computer with your Firebase CLI login.
+`--only tasks,notes` lo limita a algunas colecciones. La restauración corre desde tu computadora con tu sesión de la CLI de
+Firebase.
 
-## Local development
+## Desarrollo local
 
-There is no build step and no local preview yet: try changes on a second Firebase project. `npm test` runs the Worker and web
-tests with no network (the screens in jsdom with a fake Firebase); `npm run test:rules` checks the Firestore rules in the emulator
-(Java needed).
+No hay paso de build ni vista previa local todavía: prueba los cambios en un segundo proyecto de Firebase. `npm test` corre las
+pruebas del Worker y de la web sin red (las pantallas en jsdom con un Firebase falso); `npm run test:rules` revisa las reglas de
+Firestore en el emulador (hace falta Java). `npm run measure` repite los números de tokens del README.

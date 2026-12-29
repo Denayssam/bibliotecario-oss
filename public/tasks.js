@@ -21,24 +21,26 @@ import { FOCUS_TASK_EVENT } from './focus-rules.js';
 import { statCard, v2View, enterView } from './home-v2.js';
 import { gs, calm, plugin, loadPlugins, flipSwap, celebrateDone } from './motion.js';
 import { softFail } from './error-report.js';
+import { tx, lang } from './i18n.js';
 
 export { isPending, sortTasks, dueInfo, PRIORITIES };
 export const GENERAL_ID = '_general';
 /** What an empty list of pending tasks suggests. */
-const emptyHint = () => 'Crea la primera arriba.';
-const ORIGIN = { web: 'web', claude: 'un Claude' };
+const emptyHint = () => tx('Crea la primera arriba.');
+const ORIGIN = { web: 'web', claude: tx('un Claude') };
 const TRIAGE_DOC = 'acciones-2026-11';
 const TRIAGE_DRAFT = 'triage-draft-v1';
 const DONE_DAYS = 14; // the board's "Hechas" column shows the last two weeks; "ver más" shows the rest
 
 export const myAssignee = (email) => personOf(email) || ANYONE;
-export const assigneeLabel = (v) => (!v || v === ANYONE ? 'Cualquiera' : personLabel(v)); // una tarea vieja puede venir sin responsable
-export const taskAppName = (projects, id) => (id === GENERAL_ID ? 'General' : shortName(projects.find((p) => p.id === id)) || id);
+export const assigneeLabel = (v) => (!v || v === ANYONE ? tx('Cualquiera') : personLabel(v)); // una tarea vieja puede venir sin responsable
+export const taskAppName = (projects, id) => (id === GENERAL_ID ? tx('General') : shortName(projects.find((p) => p.id === id)) || id);
 const millis = (ts) => (ts ? taskMillis(ts) : Date.now()); // a pending server timestamp (just written) counts as now
 const ago = (ts) => {
   const d = daysBetween(gtDay(millis(ts)), today());
-  return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`;
+  return d <= 0 ? tx('hoy') : d === 1 ? tx('ayer') : tx('hace {n} días', { n: d });
 };
+const lowerName = (s) => (lang() === 'en' ? String(s).replace(/^Anyone$/, 'anyone') : String(s).toLowerCase());
 
 // ---------- data ----------
 export async function loadTasks(db) {
@@ -61,7 +63,7 @@ export function newTaskData(user, { text, projectId, assignee, origin = 'web', p
 /** Una tarea para otra persona le llega por correo (worker/src/task-mail.js). La tarea ya está guardada: si el aviso falla, se dice y no se pierde nada. */
 function mailAssignee(user, id, assignee) {
   if (assignee === ANYONE || assignee === personOf(user.email)) return;
-  callAi(user, '/task/notify', { id }).catch(() => toast('La tarea se guardó, pero no se le pudo avisar por correo.'));
+  callAi(user, '/task/notify', { id }).catch(() => toast(tx('La tarea se guardó, pero no se le pudo avisar por correo.')));
 }
 
 export async function createTask(db, user, data) {
@@ -129,8 +131,8 @@ export async function moveTask(ctx, t, status, onChange) {
   const bringBack = status === 'hecha' ? await celebrateDone([...document.querySelectorAll('[data-flip-id]')].find((n) => n.dataset.flipId === t.id)) : () => {};
   try { await setTaskStatus(ctx.db, ctx.user, t, status); } catch (err) { bringBack(); throw err; }
   if (status === 'hecha') {
-    toast('Hecho', { action: { label: 'Deshacer', run: async () => {
-      try { await setTaskStatus(ctx.db, ctx.user, t, before); } catch (err) { toast(`No se pudo deshacer (${err.code || 'error'})`); return; }
+    toast(tx('Hecho'), { action: { label: tx('Deshacer'), run: async () => {
+      try { await setTaskStatus(ctx.db, ctx.user, t, before); } catch (err) { toast(tx('No se pudo deshacer ({code})', { code: err.code || 'error' })); return; }
       await onChange();
     } } });
   }
@@ -138,56 +140,56 @@ export async function moveTask(ctx, t, status, onChange) {
 }
 
 // ---------- the minimal form (manual backup when the assistant or the AI quota is not available) ----------
-export function taskForm({ projects, user, initial = {}, submitLabel = 'Crear tarea', onSubmit, onCancel = null, onDelete = null, onToNote = null, notice = '' }) {
+export function taskForm({ projects, user, initial = {}, submitLabel = tx('Crear tarea'), onSubmit, onCancel = null, onDelete = null, onToNote = null, notice = '' }) {
   const apps = projects.filter((p) => p.status !== 'Archived' || p.id === initial.projectId);
-  const text = el('textarea', { rows: 2, maxlength: 500, required: true, placeholder: 'Qué hay que hacer (empieza con un verbo)… ⌘/Ctrl + Enter guarda', 'aria-label': 'Tarea' });
+  const text = el('textarea', { rows: 2, maxlength: 500, required: true, placeholder: tx('Qué hay que hacer (empieza con un verbo)… ⌘/Ctrl + Enter guarda'), 'aria-label': tx('Tarea') });
   text.value = initial.text || '';
   const app = el('select', { 'aria-label': 'App' },
-    el('option', { value: GENERAL_ID }, 'General (sin app)'),
+    el('option', { value: GENERAL_ID }, tx('General (sin app)')),
     ...apps.map((p) => el('option', { value: p.id }, shortName(p))));
   app.value = initial.projectId || GENERAL_ID;
-  const who = el('select', { 'aria-label': 'Para quién' }, assignees().map((a) => el('option', { value: a.value }, `Para ${a.label.toLowerCase()}`)));
+  const who = el('select', { 'aria-label': tx('Para quién') }, assignees().map((a) => el('option', { value: a.value }, tx('Para {who}', { who: lowerName(a.label) }))));
   who.value = initial.assignee || myAssignee(user.email);
-  const priority = el('select', { 'aria-label': 'Prioridad' }, el('option', { value: '' }, 'Sin prioridad'),
-    PRIORITIES.map((p) => el('option', { value: p.value }, `Prioridad ${p.label.toLowerCase()}`)));
+  const priority = el('select', { 'aria-label': tx('Prioridad') }, el('option', { value: '' }, tx('Sin prioridad')),
+    PRIORITIES.map((p) => el('option', { value: p.value }, tx('Prioridad {p}', { p: p.label.toLowerCase() }))));
   priority.value = initial.priority || '';
-  const due = el('input', { type: 'date', 'aria-label': 'Fecha límite (opcional)', title: 'Fecha límite (opcional)' });
+  const due = el('input', { type: 'date', 'aria-label': tx('Fecha límite (opcional)'), title: tx('Fecha límite (opcional)') });
   due.value = initial.dueDate || '';
   // Context: why the task exists and where it came from, so whoever closes it does not have to go looking.
-  const why = el('textarea', { rows: 2, maxlength: CONTEXT_LIMITS.context, placeholder: 'Por qué existe y lo que ya se sabe (opcional)', 'aria-label': 'Contexto (opcional)' });
+  const why = el('textarea', { rows: 2, maxlength: CONTEXT_LIMITS.context, placeholder: tx('Por qué existe y lo que ya se sabe (opcional)'), 'aria-label': tx('Contexto (opcional)') });
   why.value = initial.context || '';
-  const kind = el('select', { 'aria-label': 'De dónde viene' }, el('option', { value: '' }, 'De dónde viene…'), SOURCE_KINDS.map((k) => el('option', { value: k.value }, k.label)));
+  const kind = el('select', { 'aria-label': tx('De dónde viene') }, el('option', { value: '' }, tx('De dónde viene…')), SOURCE_KINDS.map((k) => el('option', { value: k.value }, k.label)));
   kind.value = initial.source?.kind || '';
-  const srcLabel = el('input', { type: 'text', maxlength: CONTEXT_LIMITS.label, placeholder: 'Cuál (p. ej. correo de Apple del 14-dic)', 'aria-label': 'Fuente, en pocas palabras' });
+  const srcLabel = el('input', { type: 'text', maxlength: CONTEXT_LIMITS.label, placeholder: tx('Cuál (p. ej. correo de Apple del 14-dic)'), 'aria-label': tx('Fuente, en pocas palabras') });
   srcLabel.value = initial.source?.label || '';
-  const srcUrl = el('input', { type: 'url', maxlength: CONTEXT_LIMITS.url, placeholder: 'Enlace https (opcional)', 'aria-label': 'Enlace a la fuente' });
+  const srcUrl = el('input', { type: 'url', maxlength: CONTEXT_LIMITS.url, placeholder: tx('Enlace https (opcional)'), 'aria-label': tx('Enlace a la fuente') });
   srcUrl.value = initial.source?.url || '';
   const contextBox = el('details', { class: 'task-context', open: Boolean(initial.context || initial.source) },
-    el('summary', {}, 'Contexto y de dónde viene'), withMic(why), el('div', { class: 'two' }, kind, srcLabel), srcUrl);
+    el('summary', {}, tx('Contexto y de dónde viene')), withMic(why), el('div', { class: 'two' }, kind, srcLabel), srcUrl);
   const submit = el('button', { type: 'submit' }, submitLabel);
   const msg = el('p', { class: 'notice', role: 'status' });
   const toNote = onToNote && el('button', {
-    type: 'button', class: 'ghost', title: 'No es algo por hacer: pásala a la bitácora de la app como nota (sale de Tareas)',
+    type: 'button', class: 'ghost', title: tx('No es algo por hacer: pásala a la bitácora de la app como nota (sale de Tareas)'),
     onclick: async () => {
       msg.textContent = '';
       if (!text.value.trim()) { text.focus(); return; }
-      if (app.value === GENERAL_ID) { msg.textContent = 'Elige la app: una nota va en la bitácora de una app.'; app.focus(); return; }
+      if (app.value === GENERAL_ID) { msg.textContent = tx('Elige la app: una nota va en la bitácora de una app.'); app.focus(); return; }
       toNote.disabled = true;
       try { await onToNote({ text: text.value.trim(), projectId: app.value }); } catch (err) {
-        msg.textContent = `No se pudo pasar a nota (${err.code || 'error'}).`; toNote.disabled = false;
+        msg.textContent = tx('No se pudo pasar a nota ({code}).', { code: err.code || 'error' }); toNote.disabled = false;
       }
     },
-  }, 'Pasar a nota');
+  }, tx('Pasar a nota'));
   const form = el('form', { class: 'task-form' }, ...[
     notice && el('p', { class: 'muted small' }, notice),
     withMic(text), el('div', { class: 'two' }, app, who), el('div', { class: 'two' }, priority, due), contextBox,
     el('div', { class: 'row' }, ...[submit,
-      onCancel && el('button', { type: 'button', class: 'ghost', onclick: onCancel }, 'Cancelar'),
+      onCancel && el('button', { type: 'button', class: 'ghost', onclick: onCancel }, tx('Cancelar')),
       toNote,
       onDelete && el('button', { type: 'button', class: 'ghost danger', onclick: async () => {
         msg.textContent = '';
-        try { await onDelete(); } catch (err) { msg.textContent = `No se pudo borrar (${err.code || 'error'}).`; }
-      } }, 'Borrar')].filter(Boolean)), msg].filter(Boolean));
+        try { await onDelete(); } catch (err) { msg.textContent = tx('No se pudo borrar ({code}).', { code: err.code || 'error' }); }
+      } }, tx('Borrar'))].filter(Boolean)), msg].filter(Boolean));
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); form.requestSubmit(); } });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -196,7 +198,7 @@ export function taskForm({ projects, user, initial = {}, submitLabel = 'Crear ta
     try {
       const context = { context: why.value, sourceKind: kind.value || null, sourceLabel: srcLabel.value, sourceUrl: srcUrl.value };
       await onSubmit({ text: text.value.trim(), projectId: app.value, assignee: who.value, priority: priority.value || null, dueDate: due.value || null, context });
-    } catch (err) { msg.textContent = `No se pudo guardar (${err.code || 'error'}).`; } finally { submit.disabled = false; }
+    } catch (err) { msg.textContent = tx('No se pudo guardar ({code}).', { code: err.code || 'error' }); } finally { submit.disabled = false; }
   });
   return form;
 }
@@ -206,8 +208,8 @@ export function taskForm({ projects, user, initial = {}, submitLabel = 'Crear ta
 export function taskChips(t) {
   const due = t.status === 'hecha' ? null : dueInfo(t);
   const chips = [
-    t.status === 'en_curso' && tag('En curso', 'task-en-curso'),
-    t.priority && tag(`Prioridad ${priorityLabel(t.priority).toLowerCase()}`, `prio-${t.priority}`),
+    t.status === 'en_curso' && tag(tx('En curso'), 'task-en-curso'),
+    t.priority && tag(tx('Prioridad {p}', { p: priorityLabel(t.priority).toLowerCase() }), `prio-${t.priority}`),
     due && tag(due.label, `due-${due.kind}`),
   ].filter(Boolean);
   return chips.length ? el('div', { class: 'task-chips' }, chips) : null;
@@ -221,11 +223,11 @@ function taskItem(ctx, t, { showApp = true, onChange, card = false }) {
     type: 'button', class: `small${extra ? ` ${extra}` : ''}`, 'data-key': done || status === 'hecha' ? 'x' : 's', onclick: (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
-      moveTask(ctx, t, status, onChange).catch((err) => { btn.disabled = false; btn.title = `No se pudo guardar (${err.code || 'error'})`; });
+      moveTask(ctx, t, status, onChange).catch((err) => { btn.disabled = false; btn.title = tx('No se pudo guardar ({code})', { code: err.code || 'error' }); });
     },
-  }, label);
-  const edit = el('button', { type: 'button', class: 'ghost small', 'data-key': 'e' }, 'Editar');
-  const answer = goButton(`#/tarea/${t.id}`, t.replyCount ? `Respuestas (${t.replyCount})` : 'Contestar', { class: 'ghost small', 'data-key': 'Enter' });
+  }, tx(label));
+  const edit = el('button', { type: 'button', class: 'ghost small', 'data-key': 'e' }, tx('Editar'));
+  const answer = goButton(`#/tarea/${t.id}`, t.replyCount ? tx('Respuestas ({n})', { n: t.replyCount }) : tx('Contestar'), { class: 'ghost small', 'data-key': 'Enter' });
   // focus.js listens for this event (no import cycle): it starts the session and moves an 'abierta' task to 'en_curso'.
   const focus = !done && !inSpace() && el('button', {
     type: 'button', class: 'ghost small', title: 'Empezar una sesión de foco con esta tarea',
@@ -239,25 +241,25 @@ function taskItem(ctx, t, { showApp = true, onChange, card = false }) {
     el('div', { class: 'row task-foot' },
       el('span', { class: 'source' }, [
         showApp && taskAppName(ctx.projects, t.projectId),
-        `para ${assigneeLabel(t.assignee).toLowerCase()}`,
-        done ? `hecha ${ago(t.closedAt)} · ${authorName(t.updatedBy)}` : [ago(t.createdAt), authorName(t.createdBy), (ORIGIN[t.origin] || t.origin) && `(${ORIGIN[t.origin] || t.origin})`].filter(Boolean).join(' · '),
+        tx('para {who}', { who: lowerName(assigneeLabel(t.assignee)) }),
+        done ? tx('hecha {when} · {who}', { when: ago(t.closedAt), who: authorName(t.updatedBy) }) : [ago(t.createdAt), authorName(t.createdBy), (ORIGIN[t.origin] || t.origin) && `(${ORIGIN[t.origin] || t.origin})`].filter(Boolean).join(' · '),
       ].filter(Boolean).join(' · ')),
       el('div', { class: 'task-actions' }, card
         ? [focus, startPause, !done && act('Hecha', 'hecha'), done && act('Reabrir', 'abierta', 'ghost'), answer, edit]
         : [focus, startPause, answer, edit]))].filter(Boolean));
   edit.addEventListener('click', () => { body.replaceChildren(taskForm({
-    projects: ctx.projects, user: ctx.user, initial: t, submitLabel: 'Guardar',
+    projects: ctx.projects, user: ctx.user, initial: t, submitLabel: tx('Guardar'),
     onSubmit: async (v) => { await editTask(ctx.db, ctx.user, t, v); await onChange(); },
     onCancel: paint,
     // Una tarea contestada no se borra ni se vuelve nota: sus respuestas son la constancia (firestore.rules lo exige).
     onDelete: t.replyCount ? null : async () => deleteWithUndo({
-      node: li, message: 'Tarea borrada',
+      node: li, message: tx('Tarea borrada'),
       commit: async () => { await deleteDoc(doc(ctx.db, 'tasks', t.id)); await onChange(); },
     }),
     onToNote: t.replyCount ? null : async (v) => {
       await taskToNote(ctx.db, ctx.user, t, v);
-      li.replaceChildren(el('p', { class: 'small task-moved' }, `✓ Pasada a nota en ${taskAppName(ctx.projects, v.projectId)}. `,
-        el('a', { href: `#/p/${encodeURIComponent(v.projectId)}` }, 'Ver la bitácora')));
+      li.replaceChildren(el('p', { class: 'small task-moved' }, tx('✓ Pasada a nota en {app}. ', { app: taskAppName(ctx.projects, v.projectId) }),
+        el('a', { href: `#/p/${encodeURIComponent(v.projectId)}` }, tx('Ver la bitácora'))));
       setTimeout(onChange, 2500);
     },
   })); body.querySelector('textarea').focus(); });
@@ -271,12 +273,12 @@ function taskItem(ctx, t, { showApp = true, onChange, card = false }) {
   }
   const toggle = el('button', {
     type: 'button', class: `check${done ? ' on' : ''}`, 'data-key': 'x',
-    'aria-label': done ? 'Reabrir la tarea' : 'Marcar como hecha', title: done ? 'Reabrir' : 'Hecha',
+    'aria-label': done ? tx('Reabrir la tarea') : tx('Marcar como hecha'), title: done ? tx('Reabrir') : tx('Hecha'),
   }, done ? icon('check') : null);
   toggle.addEventListener('click', async () => {
     toggle.disabled = true;
     try { await moveTask(ctx, t, done ? 'abierta' : 'hecha', onChange); } catch (err) {
-      toggle.disabled = false; toggle.title = `No se pudo guardar (${err.code || 'error'})`;
+      toggle.disabled = false; toggle.title = tx('No se pudo guardar ({code})', { code: err.code || 'error' });
     }
   });
   li.append(toggle, body);
@@ -443,22 +445,22 @@ export async function renderTasks(view, ctx) {
   const state = { app: '', mine: false, priority: '', moreDone: false };
   const board = el('div', {}, skeleton({ lines: 4 }));
   const byId = new Map(); // the tasks of the last paint, for the drag
-  const moveTo = (t, status) => moveTask(ctx, t, status, paint).catch((err) => { toast(`No se pudo mover (${err.code || 'error'})`); throw err; });
+  const moveTo = (t, status) => moveTask(ctx, t, status, paint).catch((err) => { toast(tx('No se pudo mover ({code})', { code: err.code || 'error' })); throw err; });
   v2View(view, 'v2-page'); // glass board, big-number counters, one-time entrance
   // Flip (cards slide to their new place) and Draggable (drag with the pointer): lazy, the board works without them
   loadPlugins(['Flip', 'Draggable']).then(() => wireBoardDrag(board, { taskOf: (id) => byId.get(id), drop: moveTo }));
   const stats = el('div', { class: 'hv-statrow' });
   const banner = el('div');
-  const mineBtn = el('button', { type: 'button', class: 'small', 'aria-pressed': 'false', title: 'Solo las asignadas a mí o a cualquiera' }, 'Para mí');
-  const appFilter = el('select', { 'aria-label': 'Filtrar por app' });
-  const prioFilter = el('select', { 'aria-label': 'Filtrar por prioridad' }, el('option', { value: '' }, 'Todas las prioridades'),
-    PRIORITIES.map((p) => el('option', { value: p.value }, `Prioridad ${p.label.toLowerCase()}`)));
+  const mineBtn = el('button', { type: 'button', class: 'small', 'aria-pressed': 'false', title: tx('Solo las asignadas a mí o a cualquiera') }, tx('Para mí'));
+  const appFilter = el('select', { 'aria-label': tx('Filtrar por app') });
+  const prioFilter = el('select', { 'aria-label': tx('Filtrar por prioridad') }, el('option', { value: '' }, tx('Todas las prioridades')),
+    PRIORITIES.map((p) => el('option', { value: p.value }, tx('Prioridad {p}', { p: p.label.toLowerCase() }))));
   const msg = el('p', { class: 'notice', role: 'status' });
   const form = taskForm({
     projects, user,
     onSubmit: async (v) => {
       await createTask(db, user, v);
-      form.reset(); msg.textContent = `Tarea creada en ${taskAppName(projects, v.projectId)}.`;
+      form.reset(); msg.textContent = tx('Tarea creada en {app}.', { app: taskAppName(projects, v.projectId) });
       await paint();
     },
   });
@@ -467,7 +469,7 @@ export async function renderTasks(view, ctx) {
     const col = el('section', { class: 'task-col', 'data-status': status },
       el('h3', {}, label, el('span', { class: 'muted small' }, String(items.length))),
       items.length ? el('ul', { class: 'task-cards' }, items.map((t) => taskItem(ctx, t, { showApp: true, onChange: paint, card: true })))
-        : el('p', { class: 'muted small' }, status === 'hecha' ? 'Nada cerrado en estos días.' : 'Nada aquí. Arrastra una tarea o usa sus botones.'),
+        : el('p', { class: 'muted small' }, status === 'hecha' ? tx('Nada cerrado en estos días.') : tx('Nada aquí. Arrastra una tarea o usa sus botones.')),
       extra);
     col.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; col.classList.add('drag-over'); });
     col.addEventListener('dragleave', (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('drag-over'); });
@@ -478,13 +480,13 @@ export async function renderTasks(view, ctx) {
   async function paint() {
     let all;
     try { all = await loadTasks(db); } catch (err) {
-      board.replaceChildren(el('p', { class: 'notice' }, `No se pudieron cargar las tareas (${err.code || 'error'}).`));
+      board.replaceChildren(el('p', { class: 'notice' }, tx('No se pudieron cargar las tareas ({code}).', { code: err.code || 'error' })));
       return;
     }
     const me = myAssignee(user.email);
     mineBtn.setAttribute('aria-pressed', String(state.mine));
     const withTasks = [...new Set(all.map((t) => t.projectId))];
-    fill(appFilter, el('option', { value: '' }, 'Todas las apps'),
+    fill(appFilter, el('option', { value: '' }, tx('Todas las apps')),
       withTasks.map((id) => el('option', { value: id }, taskAppName(projects, id))).sort((a, b) => a.textContent.localeCompare(b.textContent)));
     appFilter.value = withTasks.includes(state.app) ? state.app : '';
     prioFilter.value = state.priority;
@@ -494,10 +496,10 @@ export async function renderTasks(view, ctx) {
     const enCurso = tasks.filter((t) => t.status === 'en_curso').length;
     // the same four numbers as big cards, like Inicio's (each says where it comes from in its sub-line; nothing invented)
     fill(stats, [
-statCard({ label: 'Abiertas', count: { n: s.abiertas, fmt: 'int' }, text: String(s.abiertas), sub: enCurso ? `${enCurso} en curso` : 'nada en curso', tone: 'hv-accent' }),
-      statCard({ label: 'Vencen esta semana', count: { n: s.venceSemana, fmt: 'int' }, text: String(s.venceSemana), sub: 'en los próximos 7 días' }),
-      statCard({ label: 'Vencidas', count: { n: s.vencidas, fmt: 'int' }, text: String(s.vencidas), sub: s.vencidas ? 'toca ponerse al día' : 'nada atrasado', tone: s.vencidas ? 'hv-alert' : '' }),
-      statCard({ label: 'Hechas esta semana', count: { n: s.hechasSemana, fmt: 'int' }, text: String(s.hechasSemana), sub: 'últimos 7 días' })]);
+statCard({ label: tx('Abiertas'), count: { n: s.abiertas, fmt: 'int' }, text: String(s.abiertas), sub: enCurso ? tx('{n} en curso', { n: enCurso }) : tx('nada en curso'), tone: 'hv-accent' }),
+      statCard({ label: tx('Vencen esta semana'), count: { n: s.venceSemana, fmt: 'int' }, text: String(s.venceSemana), sub: tx('en los próximos 7 días') }),
+      statCard({ label: tx('Vencidas'), count: { n: s.vencidas, fmt: 'int' }, text: String(s.vencidas), sub: s.vencidas ? tx('toca ponerse al día') : tx('nada atrasado'), tone: s.vencidas ? 'hv-alert' : '' }),
+      statCard({ label: tx('Hechas esta semana'), count: { n: s.hechasSemana, fmt: 'int' }, text: String(s.hechasSemana), sub: tx('últimos 7 días') })]);
     byId.clear();
     for (const t of all) byId.set(t.id, t);
     const drop = (status) => async (id) => {
@@ -508,11 +510,11 @@ statCard({ label: 'Abiertas', count: { n: s.abiertas, fmt: 'int' }, text: String
     const recent = doneAll.filter((t) => daysBetween(gtDay(millis(t.closedAt)), today()) <= DONE_DAYS);
     const doneShown = state.moreDone ? doneAll : recent;
     flipSwap(() => board.querySelectorAll('.task-card'), () => board.replaceChildren(el('div', { class: 'task-board' },
-      column('abierta', 'Abiertas', sortTasks(tasks.filter((t) => t.status === 'abierta')), drop('abierta')),
-      column('en_curso', 'En curso', sortTasks(tasks.filter((t) => t.status === 'en_curso')), drop('en_curso')),
-      column('hecha', 'Hechas', doneShown, drop('hecha'),
+      column('abierta', tx('Abiertas'), sortTasks(tasks.filter((t) => t.status === 'abierta')), drop('abierta')),
+      column('en_curso', tx('En curso'), sortTasks(tasks.filter((t) => t.status === 'en_curso')), drop('en_curso')),
+      column('hecha', tx('Hechas'), doneShown, drop('hecha'),
         !state.moreDone && doneAll.length > recent.length
-          ? el('button', { type: 'button', class: 'ghost small', onclick: () => { state.moreDone = true; paint(); } }, `Ver ${doneAll.length - recent.length} más (de hace más de ${DONE_DAYS} días)`)
+          ? el('button', { type: 'button', class: 'ghost small', onclick: () => { state.moreDone = true; paint(); } }, tx('Ver {n} más (de hace más de {d} días)', { n: doneAll.length - recent.length, d: DONE_DAYS }))
           : null))));
   }
   mineBtn.addEventListener('click', () => { state.mine = !state.mine; paint(); });
@@ -520,11 +522,11 @@ statCard({ label: 'Abiertas', count: { n: s.abiertas, fmt: 'int' }, text: String
   prioFilter.addEventListener('change', () => { state.priority = prioFilter.value; paint(); });
 
   fill(view,
-    pageHead('Tareas', 'El único lugar donde vive un pendiente: todo el equipo ve lo mismo.'),
+    pageHead(tx('Tareas'), tx('El único lugar donde vive un pendiente: todo el equipo ve lo mismo.')),
     banner,
-    el('section', { class: 'panel' }, el('h3', {}, 'Nueva tarea'), form, msg),
+    el('section', { class: 'panel' }, el('h3', {}, tx('Nueva tarea')), form, msg),
     stats,
-    el('div', { class: 'row tasks-filters' }, appFilter, prioFilter, el('div', { class: 'seg', role: 'group', 'aria-label': 'Para quién' }, mineBtn)),
+    el('div', { class: 'row tasks-filters' }, appFilter, prioFilter, el('div', { class: 'seg', role: 'group', 'aria-label': tx('Para quién') }, mineBtn)),
     board);
   triageBanner(db).then((node) => fill(banner, node)).catch(() => {});
   await paint();
@@ -588,7 +590,7 @@ export async function renderTriage(view, ctx) {
     const textIn = el('textarea', { rows: 2, maxlength: 500, 'aria-label': 'Texto de la tarea' });
     textIn.value = d.text;
     textIn.addEventListener('input', () => { d.text = textIn.value; saveDraft(); });
-    const who = el('select', { 'aria-label': 'Para quién' }, assignees().map((a) => el('option', { value: a.value }, `Para ${a.label.toLowerCase()}`)));
+    const who = el('select', { 'aria-label': tx('Para quién') }, assignees().map((a) => el('option', { value: a.value }, tx('Para {who}', { who: lowerName(a.label) }))));
     who.value = d.assignee;
     who.addEventListener('change', () => { d.assignee = who.value; saveDraft(); });
     const realBox = el('div', { class: 'triage-edit' }, textIn, who);

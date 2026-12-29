@@ -170,6 +170,39 @@ test('setup --backup r2 turns on the R2 bucket and the cron, --backup local turn
   assert.throws(() => toggleBackup('name = "x"\n', true), /backup-r2/);
 });
 
+test('setup --lang en|es writes CONFIG.lang, a run without the flag keeps it, and anything else is refused', async () => {
+  const { checkValues, render, langOf } = await import('../../tools/setup.mjs');
+  const fs = await import('node:fs');
+  const current = { config: fs.readFileSync(new URL('../../public/config.js', import.meta.url), 'utf8'), wrangler: fs.readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8'), firebase: fs.readFileSync(new URL('../../firebase.json', import.meta.url), 'utf8') };
+  const base = { project: 'demo-project', worker: 'https://bibliotecario.demo.workers.dev', tz: 'UTC' };
+  assert.equal(langOf(current.config), 'es', 'a new install speaks Spanish');
+  const en = render(checkValues({ ...base, lang: 'en' }), current).config;
+  assert.match(en, /^\s*lang: 'en',$/m);
+  assert.equal(langOf(en), 'en');
+  assert.equal(langOf(render(checkValues(base), { ...current, config: en }).config), 'en', 'no flag: the language stays');
+  assert.equal(langOf(render(checkValues({ ...base, lang: 'ES' }), { ...current, config: en }).config), 'es');
+  const old = current.config.replace(/^\s*\/\/ Language[^\n]*\n\s*lang: '[^']*',\n/m, '');
+  assert.doesNotMatch(old, /lang:/);
+  assert.match(render(checkValues({ ...base, lang: 'en' }), { ...current, config: old }).config, /vaultRepo: '',\n {2}lang: 'en',/, 'an older config.js gets the line');
+  assert.throws(() => checkValues({ ...base, lang: 'fr' }), /--lang/);
+});
+
+test('setup writes public/manifest.json in the language of the web (what a phone shows when it is installed)', async () => {
+  const { checkValues, render } = await import('../../tools/setup.mjs');
+  const fs = await import('node:fs');
+  const read = (f) => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+  const current = { config: read('public/config.js'), wrangler: read('wrangler.toml'), firebase: read('firebase.json'), manifest: read('public/manifest.json') };
+  const base = { project: 'demo-project', worker: 'https://bibliotecario.demo.workers.dev', tz: 'UTC' };
+  assert.equal(render(checkValues(base), current).manifest, current.manifest, 'Spanish: the shipped manifest as it is');
+  const en = JSON.parse(render(checkValues({ ...base, lang: 'en' }), current).manifest);
+  assert.equal(en.lang, 'en');
+  assert.doesNotMatch(en.description, /[áéíóúñ]|\b(las|del|sus|un|de)\b/i);
+  assert.deepEqual(en.shortcuts.map((x) => x.name), ['Summary', 'Tasks']);
+  assert.deepEqual(en.icons, JSON.parse(current.manifest).icons, 'the rest stays');
+  const back = render(checkValues({ ...base, lang: 'es' }), { ...current, manifest: `${JSON.stringify(en, null, 2)}\n` }).manifest;
+  assert.equal(back, current.manifest, 'and back to Spanish');
+});
+
 test('the Worker runs the R2 backup on its cron only with the bucket and the secret', async () => {
   const logs = [];
   const log = console.log;

@@ -8,6 +8,7 @@ import { setTaskDone } from './tasks.js';
 import { DECISION_PREFIX } from './task-rules.js';
 import { today, gtDay } from './dates.js';
 import { logUse } from './ai.js';
+import { tx } from './i18n.js';
 
 /** La respuesta y el contador de la tarea van juntos: firestore.rules exige los dos. */
 export async function saveReply({ db, user }, taskId, text, photos) {
@@ -40,7 +41,7 @@ export async function markDone(ctx, t) {
 
 /** Ya no aplica: queda dicho en el hilo, para que se sepa por qué se cerró. */
 export async function notApplicable(ctx, t, why = '') {
-  await saveReply(ctxOf(ctx), t.id, `Ya no aplica${why ? `: ${String(why).trim()}` : '.'} (la cerré desde el Resumen)`, []);
+  await saveReply(ctxOf(ctx), t.id, why ? tx('Ya no aplica: {why} (la cerré desde el Resumen)', { why: String(why).trim() }) : tx('Ya no aplica. (la cerré desde el Resumen)'), []);
   await setTaskDone(ctx.db, ctx.user, t, true);
 }
 

@@ -2,6 +2,7 @@
 // makes. No AI, no mail, no bots: those live in index.js, the Worker of the full edition. Same rules as there: only the team
 // (members/, read with the caller's own Firebase session) gets in, and Firestore rules stay the real gate. GET /health answers
 // without a session, so an uptime check or the setup can see the Worker is up.
+import './lang.js'; // first: the English dictionary before any label is read
 import { AuthError } from './auth.js';
 import { memberFromToken, refreshTeam } from './members.js';
 import { handleDoor } from './mcp.js';

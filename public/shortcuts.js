@@ -2,6 +2,7 @@
 import { el } from './ui.js';
 import { SHORTCUTS } from './nav-rules.js';
 import { inSpace, spaceAllows } from './space-rules.js';
+import { tx } from './i18n.js';
 
 /** En un espacio solo quedan los que llevan a una de sus pantallas. */
 const shortcuts = () => SHORTCUTS.filter((s) => !inSpace() || !s.href || s.keys === 'g i' || spaceAllows(s.href));
@@ -34,9 +35,9 @@ function help() {
   const old = document.querySelector('.shortcuts-help');
   if (old) { old.close(); return; }
   const dialog = el('dialog', { class: 'shortcuts-help', 'aria-labelledby': 'shortcuts-title' },
-    el('h2', { id: 'shortcuts-title' }, 'Atajos de teclado'),
-    el('dl', {}, shortcuts().flatMap((s) => [el('dt', {}, s.keys.split(' ').map((k) => el('kbd', {}, k))), el('dd', {}, s.label)])),
-    el('form', { method: 'dialog' }, el('button', { type: 'submit', class: 'ghost' }, 'Cerrar')));
+    el('h2', { id: 'shortcuts-title' }, tx('Atajos de teclado')),
+    el('dl', {}, shortcuts().flatMap((s) => [el('dt', {}, s.keys.split(' ').map((k) => el('kbd', {}, k))), el('dd', {}, tx(s.label))])),
+    el('form', { method: 'dialog' }, el('button', { type: 'submit', class: 'ghost' }, tx('Cerrar'))));
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();

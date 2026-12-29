@@ -16,7 +16,8 @@
     "backup": "node tools/backup-firestore.mjs && node tools/backup-d1.mjs",
     "restore": "node tools/restore-firestore.mjs",
     "restore:d1": "node tools/restore-d1.mjs",
-    "members": "node tools/members.mjs"
+    "members": "node tools/members.mjs",
+    "measure": "node tools/oss-measure.mjs"
   },
   "dependencies": {
     "@google-cloud/firestore": "9.4.1",

@@ -10,6 +10,8 @@ export const CONFIG = {
   timeZone: 'UTC',
   // GitHub repo (owner/name) of a markdown vault that source lines link to; '' = none.
   vaultRepo: '',
+  // Language of the web and of the MCP door: 'es' (Spanish) or 'en' (English). `npm run setup -- --lang en` writes it.
+  lang: 'es',
 };
 
 /** True on the configured domain: Google sign-in runs there, same-origin (authDomain = that domain). Elsewhere Firebase's default. */

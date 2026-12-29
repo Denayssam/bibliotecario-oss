@@ -1,3 +1,4 @@
+import { tx } from './i18n.js';
 // "Ficha atrasada": cuántas notas de una app siguen sin pasar a su ficha (Proyectos/<App>.md de la bóveda). Reglas puras (sin DOM): las usan
 // get_app (worker/src/mcp.js), la campanita (alerts-bell.js, vía alerts-rules.js) y worker/test/ficha-rules.test.mjs. Nada se escribe en la ficha.
 
@@ -24,7 +25,7 @@ export function fichaStatus(notes, lastVerified) {
 }
 
 /** Texto del aviso, o null si la ficha está al día. */
-export const fichaWarning = (status) => (status.stale ? `Ficha atrasada: ${status.count} notas sin pasar` : null);
+export const fichaWarning = (status) => (status.stale ? tx('Ficha atrasada: {n} notas sin pasar', { n: status.count }) : null);
 
 /** Una entrada por cada app con la ficha atrasada: [{ projectId, name, count }], la más atrasada primero. `notes` = todas las notas de todas las apps. */
 export function staleFichas(projects, notes) {

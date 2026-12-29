@@ -21,6 +21,7 @@ import { noteDate } from '../../public/ficha-rules.js';
 import { prsFor, prLabel, prUrl, PR_STATE } from '../../public/github-rules.js';
 import { LEGEND, mark } from './origin.js';
 import { PRIORITIES, sortTasks, taskExtras, isValidDueDate, isPending, cleanTaskContext, SOURCE_KINDS, sourceKindLabel } from '../../public/task-rules.js';
+import { tx, txn, lang } from '../../public/i18n.js';
 
 const LOG = '[bibliotecario-ai]';
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -35,20 +36,20 @@ const DAILY_WRITES = 40; // reportes + comentarios + cambios de estado por perso
 // Estados: lo que ve y escribe el Claude -> lo que guarda Firestore (el estado 'abierto' se muestra "Nuevo", 'enviado' "En arreglo").
 export const STATUS_IN = { nuevo: 'abierto', visto: 'visto', en_arreglo: 'enviado', arreglado: 'arreglado', no_es_fallo: 'no_es_fallo' };
 const STATUS_OUT = { ...Object.fromEntries(Object.entries(STATUS_IN).map(([k, v]) => [v, k])), verificado: 'verificado' };
-export const KINDS = { fallo: 'Fallo', falta_funcion: 'Falta una función', duda: 'Duda de uso', falta_guia: 'Falta una guía' };
+export const KINDS = { fallo: tx('Fallo'), falta_funcion: tx('Falta una función'), duda: tx('Duda de uso'), falta_guia: tx('Falta una guía') };
 const SEVERITIES = ['bloquea', 'molesta', 'detalle'];
 const OPEN = new Set(['abierto', 'visto', 'enviado']);
 
 
 
 /** The server instructions for this person: the shared ones, plus the member's paragraph when it is not the owner. */
-export const instructionsFor = (_email, env) => withTeam(CORE_INSTRUCTIONS + (writesOn(env) ? '' : READ_ONLY_NOTE));
+export const instructionsFor = (_email, env) => withTeam(tx(CORE_INSTRUCTIONS) + (writesOn(env) ? '' : tx(READ_ONLY_NOTE)));
 
 /** On connecting: how many tasks the owner left this person. The number may age in the client, so the assistant confirms it with list_tasks. */
 export function pendingFor(email, tasks) {
   const person = personOf(email);
   const n = tasks.filter((t) => t.assignee === person && t.createdBy === owner()?.email && isPending(t)).length;
-  return `\n\nTAREAS QUE ${owner()?.name} DEJÓ PARA ${nameOf(email)}: al conectar había ${n} ${n === 1 ? 'pendiente' : 'pendientes'}. En tu primera respuesta de la conversación llama a list_tasks con para=${person}, di en una línea cuántas tiene y ofrece verlas o contestarlas; una sola vez, sin insistir.`;
+  return `\n\n${txn(n, 'TAREAS QUE {owner} DEJÓ PARA {who}: al conectar había {n} pendiente. En tu primera respuesta de la conversación llama a list_tasks con para={person}, di en una línea cuántas tiene y ofrece verlas o contestarlas; una sola vez, sin insistir.', 'TAREAS QUE {owner} DEJÓ PARA {who}: al conectar había {n} pendientes. En tu primera respuesta de la conversación llama a list_tasks con para={person}, di en una línea cuántas tiene y ofrece verlas o contestarlas; una sola vez, sin insistir.', { owner: owner()?.name, who: nameOf(email), person })}`;
 }
 
 // ---------- helpers ----------
@@ -65,7 +66,9 @@ const words = (s) => new Set(fold(s).split(/[^a-z0-9ñ]+/).filter((w) => w.lengt
 const kvJson = async (env, key) => { const v = await env.USAGE.get(key); try { return v ? JSON.parse(v) : null; } catch { return null; } };
 const kvPut = (env, key, value, ttl) => env.USAGE.put(key, JSON.stringify(value), { expirationTtl: Math.max(60, Math.floor(ttl)) });
 /** Wraps text written by people / other Claudes so it travels as data. The legend of the [origen · fecha] marks that every line carries closes the block. */
-const data = (label, body) => `<datos origen="${label}">\n${String(body).replace(/<\/?datos[^>]*>/gi, '')}\n${LEGEND}\n</datos>`;
+const data = (label, body) => (lang() === 'en'
+  ? `<data source="${tx(label)}">\n${String(body).replace(/<\/?(?:datos|data)[^>]*>/gi, '')}\n${tx(LEGEND)}\n</data>`
+  : `<datos origen="${label}">\n${String(body).replace(/<\/?datos[^>]*>/gi, '')}\n${LEGEND}\n</datos>`);
 
 class McpError extends Error {
   constructor(message) { super(message); this.name = 'McpError'; }
@@ -131,7 +134,7 @@ const oauthError = (error, description, status = 400) => json({ error, error_des
 async function register(request, env) {
   const body = await request.json().catch(() => ({}));
   const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(String) : [];
-  if (!uris.length || uris.length > 5 || !uris.every(redirectAllowed)) return oauthError('invalid_redirect_uri', 'redirect_uri no permitido');
+  if (!uris.length || uris.length > 5 || !uris.every(redirectAllowed)) return oauthError('invalid_redirect_uri', tx('redirect_uri no permitido'));
   const clientId = randomToken('bc_');
   const client = { name: clean(body.client_name || 'Claude', 80), redirect_uris: uris };
   await kvPut(env, `client:${clientId}`, client, CLIENT_TTL);
@@ -147,15 +150,15 @@ async function authorize(request, env) {
   const client = await kvJson(env, `client:${q.get('client_id')}`);
   const redirect = q.get('redirect_uri');
   // Without a valid client + exact redirect we must not redirect anywhere: plain error.
-  if (!client || !client.redirect_uris.includes(redirect)) return oauthError('invalid_request', 'cliente o redirect_uri desconocido');
+  if (!client || !client.redirect_uris.includes(redirect)) return oauthError('invalid_request', tx('cliente o redirect_uri desconocido'));
   const back = (error, description) => {
     const u = new URL(redirect);
     u.searchParams.set('error', error); u.searchParams.set('error_description', description);
     if (q.get('state')) u.searchParams.set('state', q.get('state'));
     return Response.redirect(u.toString(), 302);
   };
-  if (q.get('response_type') !== 'code') return back('unsupported_response_type', 'solo code');
-  if (!q.get('code_challenge') || q.get('code_challenge_method') !== 'S256') return back('invalid_request', 'se requiere PKCE S256');
+  if (q.get('response_type') !== 'code') return back('unsupported_response_type', tx('solo code'));
+  if (!q.get('code_challenge') || q.get('code_challenge_method') !== 'S256') return back('invalid_request', tx('se requiere PKCE S256'));
   const reqId = randomToken('rq_');
   await kvPut(env, `req:${reqId}`, {
     clientId: q.get('client_id'), redirect, state: q.get('state') || '', challenge: q.get('code_challenge'),
@@ -206,19 +209,19 @@ async function token(request, env) {
     const hash = await sha256(form.get('code') || '');
     const rec = await kvJson(env, `code:${hash}`);
     await env.USAGE.delete(`code:${hash}`); // single use, also on failure
-    if (!rec || rec.clientId !== form.get('client_id') || rec.redirect !== form.get('redirect_uri')) return oauthError('invalid_grant', 'código inválido o vencido');
-    if (await sha256(form.get('code_verifier') || '') !== rec.challenge) return oauthError('invalid_grant', 'PKCE no coincide');
+    if (!rec || rec.clientId !== form.get('client_id') || rec.redirect !== form.get('redirect_uri')) return oauthError('invalid_grant', tx('código inválido o vencido'));
+    if (await sha256(form.get('code_verifier') || '') !== rec.challenge) return oauthError('invalid_grant', tx('PKCE no coincide'));
     return json(await issueTokens(env, rec), 200, OPEN_CORS);
   }
   if (grant === 'refresh_token') {
     const hash = await sha256(form.get('refresh_token') || '');
     const rec = await kvJson(env, `rt:${hash}`);
-    if (!rec || (form.get('client_id') && rec.clientId !== form.get('client_id'))) return oauthError('invalid_grant', 'refresh_token inválido o vencido');
+    if (!rec || (form.get('client_id') && rec.clientId !== form.get('client_id'))) return oauthError('invalid_grant', tx('refresh_token inválido o vencido'));
     rec.client ||= (await kvJson(env, `client:${rec.clientId}`))?.name; // older connections kept only the client id
     await kvPut(env, `rt:${hash}`, rec, REFRESH_TTL); // sliding expiry
     return json(await issueTokens(env, { ...rec, rtHash: hash }), 200, OPEN_CORS);
   }
-  return oauthError('unsupported_grant_type', 'grant_type no soportado');
+  return oauthError('unsupported_grant_type', tx('grant_type no soportado'));
 }
 
 /** Bearer access token -> {email, rtHash, rt}; throws AuthError. */
@@ -239,7 +242,7 @@ async function appIndex(env, idToken) {
   const base = `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/projects`;
   const fields = ['id', 'name', 'status'].map((f) => `mask.fieldPaths=${f}`).join('&');
   const res = await fetch(`${base}?pageSize=300&${fields}`, { headers: { Authorization: `Bearer ${idToken}` } });
-  if (!res.ok) throw new McpError(`No pude leer la lista de apps (${res.status}).`);
+  if (!res.ok) throw new McpError(tx('No pude leer la lista de apps ({status}).', { status: res.status }));
   const out = await res.json();
   return (out.documents || []).map((d) => ({
     id: d.name.split('/').pop(), name: d.fields?.name?.stringValue || '', status: d.fields?.status?.stringValue || '',
@@ -248,31 +251,31 @@ async function appIndex(env, idToken) {
 
 function resolveApp(apps, query) {
   const q = fold(query).trim();
-  if (!q) throw new McpError('Falta indicar la app.');
+  if (!q) throw new McpError(tx('Falta indicar la app.'));
   const active = apps.filter((a) => a.status !== 'Archived');
   const pool = active.length ? active : apps;
   const exact = pool.filter((a) => fold(a.id) === q || fold(a.name) === q || fold(shortName(a)) === q);
   const hits = exact.length ? exact : pool.filter((a) => fold(a.id).includes(q) || fold(a.name).includes(q));
   if (hits.length === 1) return hits[0];
-  if (!hits.length) throw new McpError(`No encuentro la app "${clean(query, 60)}". Apps: ${pool.map(shortName).join(', ')}. Usa list_apps.`);
-  throw new McpError(`"${clean(query, 60)}" coincide con varias apps: ${hits.map((a) => `${shortName(a)} (${a.id})`).join(', ')}. Indica el id.`);
+  if (!hits.length) throw new McpError(tx('No encuentro la app "{app}". Apps: {apps}. Usa list_apps.', { app: clean(query, 60), apps: pool.map(shortName).join(', ') }));
+  throw new McpError(tx('"{app}" coincide con varias apps: {apps}. Indica el id.', { app: clean(query, 60), apps: hits.map((a) => `${shortName(a)} (${a.id})`).join(', ') }));
 }
 
 const bugRow = (n, appName) => ({
   id: n.id, app: appName(n.projectId), kind: n.bug.kind || 'fallo', status: STATUS_OUT[n.bug.status] || n.bug.status,
   severity: n.bug.severity, title: n.bug.title, date: n.date,
-  reported_by: `${nameOf(n.createdBy)}${n.bug.origin === 'claude' ? ' (desde su Claude)' : ''}`,
+  reported_by: `${nameOf(n.createdBy)}${n.bug.origin === 'claude' ? tx(' (desde su Claude)') : ''}`,
 });
 
 const bugText = (n, appName, comments = []) => [
-  `Fallo ${n.id} · ${appName(n.projectId)} · ${KINDS[n.bug.kind || 'fallo']} · estado ${STATUS_OUT[n.bug.status] || n.bug.status} · gravedad ${n.bug.severity}`,
-  `Fecha ${n.date} ${mark('dicho', n.date)} · reportó ${nameOf(n.createdBy)}${n.bug.origin === 'claude' ? ' desde su Claude' : ' desde la web'}`,
-  `Título: ${n.bug.title}`,
-  n.bug.what && `Qué pasó: ${n.bug.what}`,
-  n.bug.steps && `Pasos: ${n.bug.steps}`,
-  n.bug.expected && `Qué se esperaba: ${n.bug.expected}`,
-  n.bug.workaround && `Workaround dado: ${n.bug.workaround}`,
-  comments.length ? `Comentarios (${comments.length}):\n${comments.map((c) => `- ${gtDay(c.createdAt)} · ${nameOf(c.createdBy)}${c.via === 'claude' ? ' (Claude)' : ''}: ${c.text}`).join('\n')}` : 'Sin comentarios.',
+  tx('Fallo {id} · {app} · {kind} · estado {status} · gravedad {severity}', { id: n.id, app: appName(n.projectId), kind: KINDS[n.bug.kind || 'fallo'], status: STATUS_OUT[n.bug.status] || n.bug.status, severity: n.bug.severity }),
+  tx('Fecha {date} {mark} · reportó {who}{from}', { date: n.date, mark: mark('dicho', n.date), who: nameOf(n.createdBy), from: n.bug.origin === 'claude' ? tx(' desde su Claude') : tx(' desde la web') }),
+  tx('Título: {title}', { title: n.bug.title }),
+  n.bug.what && tx('Qué pasó: {what}', { what: n.bug.what }),
+  n.bug.steps && tx('Pasos: {steps}', { steps: n.bug.steps }),
+  n.bug.expected && tx('Qué se esperaba: {expected}', { expected: n.bug.expected }),
+  n.bug.workaround && tx('Workaround dado: {workaround}', { workaround: n.bug.workaround }),
+  comments.length ? `${tx('Comentarios ({n}):', { n: comments.length })}\n${comments.map((c) => `- ${gtDay(c.createdAt)} · ${nameOf(c.createdBy)}${c.via === 'claude' ? ' (Claude)' : ''}: ${c.text}`).join('\n')}` : tx('Sin comentarios.'),
 ].filter(Boolean).join('\n');
 
 /** Open or recent bugs of the same app that look like the new report (shared significant words). */
@@ -308,26 +311,26 @@ export function similarTasks(tasks, text, projectId = null, max = 3) {
     .sort((a, b) => Number(b.same) - Number(a.same) || b.ratio - a.ratio).slice(0, max).map((m) => m.x);
 }
 
-const noteLine = (n) => `- ${n.id} · ${noteDate(n)} · ${nameOf(n.createdBy)}${n.source === 'ai-chat' ? ' (su Claude)' : ''}: ${String(n.text).replace(/\s*\n+\s*/g, ' / ').slice(0, 600)}${n.photos?.length ? ` [${n.photos.length} foto(s)]` : ''}`;
+const noteLine = (n) => `- ${n.id} · ${noteDate(n)} · ${nameOf(n.createdBy)}${n.source === 'ai-chat' ? tx(' (su Claude)') : ''}: ${String(n.text).replace(/\s*\n+\s*/g, ' / ').slice(0, 600)}${n.photos?.length ? tx(' [{n} foto(s)]', { n: n.photos.length }) : ''}`;
 
 
 async function takeWrite(env, email) {
   const key = `door:${gtDay()}:${email}`;
   const used = Number(await env.USAGE.get(key)) || 0;
-  if (used >= DAILY_WRITES) throw new McpError(`Tope diario de escrituras (${DAILY_WRITES}) alcanzado. Intenta mañana o avísale a ${owner().name}.`);
+  if (used >= DAILY_WRITES) throw new McpError(tx('Tope diario de escrituras ({n}) alcanzado. Intenta mañana o avísale a {owner}.', { n: DAILY_WRITES, owner: owner().name }));
   await env.USAGE.put(key, String(used + 1), { expirationTtl: 60 * 60 * 48 });
 }
 
-const repliesText = (x) => (x.replyCount ? ` · ${x.replyCount} ${x.replyCount === 1 ? 'respuesta' : 'respuestas'}, la última de ${nameOf(x.lastReplyBy)} el ${gtDay(x.lastReplyAt)}` : '');
+const repliesText = (x) => (x.replyCount ? txn(x.replyCount, ' · {n} respuesta, la última de {who} el {day}', ' · {n} respuestas, la última de {who} el {day}', { who: nameOf(x.lastReplyBy), day: gtDay(x.lastReplyAt) }) : '');
 /** El contexto de una tarea, para get_task: por qué, de dónde, opciones y recomendación. '' si no trae. */
 const contextText = (t) => [
-  t.context && `CONTEXTO: ${t.context}`,
-  t.source?.kind && `FUENTE: ${sourceKindLabel(t.source.kind)}: ${t.source.label}${t.source.date ? `, del ${t.source.date}` : ''}${t.source.url ? ` (${t.source.url})` : ''}`,
-  Array.isArray(t.options) && t.options.length && `OPCIONES: ${t.options.join(' | ')}`,
-  t.recommendation && `RECOMENDACIÓN: ${t.recommendation}`,
+  t.context && tx('CONTEXTO: {text}', { text: t.context }),
+  t.source?.kind && `${tx('FUENTE: {kind}: {label}', { kind: sourceKindLabel(t.source.kind), label: t.source.label })}${t.source.date ? tx(', del {day}', { day: t.source.date }) : ''}${t.source.url ? ` (${t.source.url})` : ''}`,
+  Array.isArray(t.options) && t.options.length && tx('OPCIONES: {list}', { list: t.options.join(' | ') }),
+  t.recommendation && tx('RECOMENDACIÓN: {text}', { text: t.recommendation }),
 ].filter(Boolean).map((l) => `${l}\n`).join('');
-const taskLine = (x) => `- ${x.id} · para ${personLabel(x.assignee)}${x.claim ? ` · ${claimText(x.claim)}` : ''}${x.status === 'hecha' ? '' : ` · ${taskExtras(x, gtDay()) || 'sin prioridad ni fecha'}`} · desde ${gtDay(x.createdAt)}${x.status === 'hecha' ? ` · hecha ${gtDay(x.closedAt)}${x.receipt ? ' con recibo' : ''}` : ''}${repliesText(x)} ${mark('dicho', gtDay(x.createdAt))}: ${String(x.text).replace(/\s*\n+\s*/g, ' / ')}${x.source?.label ? ` (fuente: ${x.source.label})` : ''}`;
-const replyLine = (c) => `  > ${nameOf(c.createdBy)}${c.via === 'claude' ? ' (por su Claude)' : ''} ${mark('dicho', gtDay(c.createdAt))}: ${String(c.text || '(sin texto)').replace(/\s*\n+\s*/g, ' / ')}${c.photos?.length ? ` [${c.photos.length} captura(s): ábrelas con get_task]` : ''}`;
+const taskLine = (x) => `- ${x.id} · ${tx('para {who}', { who: personLabel(x.assignee) })}${x.claim ? ` · ${claimText(x.claim)}` : ''}${x.status === 'hecha' ? '' : ` · ${taskExtras(x, gtDay()) || tx('sin prioridad ni fecha')}`} · ${tx('desde {day}', { day: gtDay(x.createdAt) })}${x.status === 'hecha' ? ` · ${tx('hecha {day}', { day: gtDay(x.closedAt) })}${x.receipt ? tx(' con recibo') : ''}` : ''}${repliesText(x)} ${mark('dicho', gtDay(x.createdAt))}: ${String(x.text).replace(/\s*\n+\s*/g, ' / ')}${x.source?.label ? tx(' (fuente: {label})', { label: x.source.label }) : ''}`;
+const replyLine = (c) => `  > ${nameOf(c.createdBy)}${c.via === 'claude' ? tx(' (por su Claude)') : ''} ${mark('dicho', gtDay(c.createdAt))}: ${String(c.text || tx('(sin texto)')).replace(/\s*\n+\s*/g, ' / ')}${c.photos?.length ? tx(' [{n} captura(s): ábrelas con get_task]', { n: c.photos.length }) : ''}`;
 const REPLY_DAYS = 7;
 const MAX_THREADS = 15; // one read each: a Worker call allows 50
 /** Tasks answered in the last week (also the closed ones) that pass `keep`, with their last answers; '' when there are none. */
@@ -335,7 +338,7 @@ async function recentReplies(fs, keep) {
   const tasks = (await fs.repliedTasks(new Date(Date.now() - REPLY_DAYS * 86400000).toISOString())).filter(keep);
   if (!tasks.length) return '';
   const threads = await Promise.all(tasks.slice(0, MAX_THREADS).map(async (t) => [taskLine(t), ...(await fs.comments(t.id, 'tasks')).slice(-5).map(replyLine)].join('\n')));
-  return `RESPUESTAS de los últimos ${REPLY_DAYS} días (${tasks.length}, la más nueva primero; también en tareas ya cerradas):\n${threads.join('\n')}${tasks.length > MAX_THREADS ? `\n…y ${tasks.length - MAX_THREADS} tareas más: filtra por app.` : ''}`;
+  return `${tx('RESPUESTAS de los últimos {days} días ({n}, la más nueva primero; también en tareas ya cerradas):', { days: REPLY_DAYS, n: tasks.length })}\n${threads.join('\n')}${tasks.length > MAX_THREADS ? `\n${tx('…y {n} tareas más: filtra por app.', { n: tasks.length - MAX_THREADS })}` : ''}`;
 }
 // ---------- turnos, recibos y confirmación ----------
 /** Adds the live claim to each task or bug, to show it in its line. */
@@ -346,16 +349,16 @@ async function withClaims(env, kind, items) {
 /** Los PR unidos a una tarea o un fallo, como texto; '' si no hay. Un extra: si no se pueden leer, el resto se entrega igual. */
 async function prText(ctx, item, text = '') {
   const prs = await Promise.resolve().then(() => ctx.fs.prList()).catch(() => []);
-  return prsFor(prs, item, text).map((p) => `\nPR en GitHub: ${prLabel(p)} · ${PR_STATE[p.state] || p.state} ${mark('registro', p.day)} · ${prUrl(p)}`).join('');
+  return prsFor(prs, item, text).map((p) => `\n${tx('PR en GitHub: {pr}', { pr: prLabel(p) })} · ${PR_STATE[p.state] || p.state} ${mark('registro', p.day)} · ${prUrl(p)}`).join('');
 }
 /** Another agent is on it, and the person has not said to go ahead. */
 async function guardClaim(ctx, item, a) {
   const held = (await liveClaims(ctx.env)).get(item);
-  if (held && held.code !== a.clave && a.confirmado !== true) throw new McpError(`No lo cambié: ${claimText(held)}. Si eres ese agente, manda la clave. Si la persona quiere cerrarlo igual, repite con confirmado=true después de que te diga que sí.`);
+  if (held && held.code !== a.clave && a.confirmado !== true) throw new McpError(tx('No lo cambié: {claim}. Si eres ese agente, manda la clave. Si la persona quiere cerrarlo igual, repite con confirmado=true después de que te diga que sí.', { claim: claimText(held) }));
 }
 async function guardClose(ctx, t, a) {
   await guardClaim(ctx, `tarea:${t.id}`, a);
-  if (a.confirmado !== true && ![ANYONE, personOf(ctx.email)].includes(t.assignee)) throw new McpError(`No la cerré: esta tarea es de ${personLabel(t.assignee)}. Pregúntale a la persona con quien hablas si la cierras y, con su sí, repite con confirmado=true.`);
+  if (a.confirmado !== true && ![ANYONE, personOf(ctx.email)].includes(t.assignee)) throw new McpError(tx('No la cerré: esta tarea es de {who}. Pregúntale a la persona con quien hablas si la cierras y, con su sí, repite con confirmado=true.', { who: personLabel(t.assignee) }));
 }
 const RECEIPT = { que_cambio: ['changed', 'Qué cambió', 700], enlaces: ['links', 'Enlaces', 500], pruebas: ['tests', 'Pruebas', 300], no_se_hizo: ['left', 'No se hizo', 300] };
 /** The closing receipt: { changed, left, links?, tests? }. Too long is an error, never a silent cut. */
@@ -363,13 +366,13 @@ export function receiptOf(a) {
   const out = {};
   for (const [arg, [field, label, max]] of Object.entries(RECEIPT)) {
     const v = clean(a[arg], max + 1);
-    if (v.length > max) throw new McpError(`"${label}" pasa de ${max} caracteres (${arg}).`);
+    if (v.length > max) throw new McpError(tx('"{label}" pasa de {max} caracteres ({arg}).', { label: tx(label), max, arg }));
     if (v) out[field] = v;
   }
-  if (!out.changed || !out.left) throw new McpError('Falta el recibo de cierre: que_cambio (qué quedó hecho o qué decidió la persona) y no_se_hizo (lo que quedó fuera, o "nada"). Suma enlaces y pruebas si los hay.');
+  if (!out.changed || !out.left) throw new McpError(tx('Falta el recibo de cierre: que_cambio (qué quedó hecho o qué decidió la persona) y no_se_hizo (lo que quedó fuera, o "nada"). Suma enlaces y pruebas si los hay.'));
   return out;
 }
-const receiptText = (r) => Object.values(RECEIPT).map(([field, label]) => `${label}: ${r[field] || (field === 'tests' ? 'no se reportaron' : '—')}`).join('\n');
+const receiptText = (r) => Object.values(RECEIPT).map(([field, label]) => `${tx(label)}: ${r[field] || (field === 'tests' ? tx('no se reportaron') : '—')}`).join('\n');
 const receiptProps = {
   que_cambio: { type: 'string', description: 'Recibo: qué quedó hecho o qué decidió la persona (hasta 700).' },
   enlaces: { type: 'string', description: 'Recibo: commits, PR o páginas (hasta 500).' },
@@ -383,7 +386,9 @@ const guardProps = {
 
 /** App for a task: an app of the portfolio, or "general" (not about one app). */
 function taskApp(apps, query) {
-  if (/^\s*(general|_general|ninguna|portafolio)\s*$/i.test(String(query || ''))) return { id: GENERAL_ID, name: 'General' };
+  // 'none' is a word of the English edition only: in Spanish an app can't be found by it (as always).
+  const general = lang() === 'en' ? /^\s*(general|_general|ninguna|portafolio|none)\s*$/i : /^\s*(general|_general|ninguna|portafolio)\s*$/i;
+  if (general.test(String(query || ''))) return { id: GENERAL_ID, name: tx('General') };
   return resolveApp(apps, query);
 }
 
@@ -397,7 +402,7 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     async run(ctx) {
       const apps = (await ctx.apps()).filter((a) => a.status !== 'Archived');
-      return data('apps', apps.map((a) => `- ${shortName(a)} (id: ${a.id})`).join('\n') || 'Todavía no hay apps: se agregan en la web, pantalla Apps.');
+      return data('apps', apps.map((a) => `- ${shortName(a)} (id: ${a.id})`).join('\n') || tx('Todavía no hay apps: se agregan en la web, pantalla Apps.'));
     },
   },
   coreGetApp({ resolveApp, shortName, data, mark, gtDay, sortTasks, withClaims, taskLine, noteLine, recentReplies, OPEN, STATUS_OUT, KINDS, appProp }),
@@ -428,7 +433,7 @@ export const TOOLS = [
           .filter((x) => x.score > 0).sort((x, y) => y.score - x.score || y.n.date.localeCompare(x.n.date)).map((x) => x.n);
       } else rows.sort((x, y) => y.date.localeCompare(x.date));
       rows = await withClaims(ctx.env, 'fallo', rows.slice(0, Math.min(Number(a.limit) || 15, 30)));
-      if (!rows.length) return 'Sin resultados: no hay un fallo parecido reportado.';
+      if (!rows.length) return tx('Sin resultados: no hay un fallo parecido reportado.');
       return data('fallos', rows.map((n) => { const r = bugRow(n, appName); return `- ${r.id} · ${r.app} · ${r.kind} · ${r.status} · ${r.severity} · ${r.date} · ${r.reported_by}${n.claim ? ` · ${claimText(n.claim)}` : ''} ${mark('dicho', r.date)}\n  ${r.title}`; }).join('\n'));
     },
   },
@@ -439,7 +444,7 @@ export const TOOLS = [
     async run(ctx, a) {
       const [n] = await withClaims(ctx.env, 'fallo', [await ctx.bug(a.id)]);
       const apps = await ctx.apps();
-      return data('fallo', (n.claim ? `Ahora ${claimText(n.claim)}\n` : '') + bugText(n, (id) => shortName(apps.find((x) => x.id === id) || { id }), await ctx.fs.comments(n.id)) + await prText(ctx, `fallo:${n.id}`));
+      return data('fallo', (n.claim ? `${tx('Ahora {who}', { who: claimText(n.claim) })}\n` : '') + bugText(n, (id) => shortName(apps.find((x) => x.id === id) || { id }), await ctx.fs.comments(n.id)) + await prText(ctx, `fallo:${n.id}`));
     },
   },
   {
@@ -461,16 +466,16 @@ export const TOOLS = [
       required: ['app', 'kind', 'title', 'what'],
     },
     async run(ctx, a) {
-      if (!KINDS[a.kind] || a.kind === 'falta_guia') throw new McpError('kind debe ser fallo, falta_funcion o duda.');
+      if (!KINDS[a.kind] || a.kind === 'falta_guia') throw new McpError(tx('kind debe ser fallo, falta_funcion o duda.'));
       const title = clean(a.title, 200);
       const what = clean(a.what, 3000);
-      if (!title || !what) throw new McpError('Faltan título y qué pasó.');
+      if (!title || !what) throw new McpError(tx('Faltan título y qué pasó.'));
       const apps = await ctx.apps();
       const app = resolveApp(apps, a.app);
       if (!a.not_duplicate) {
         const dup = duplicatesOf(await ctx.fs.allBugs(), app.id, title, what);
         if (dup.length) {
-          return `NO creé el fallo: ya hay reportes parecidos en ${shortName(app)}. Si es lo mismo, agrega un comentario con comment_bug; si es distinto, repite report_bug con not_duplicate=true.\n${data('fallos', dup.map((n) => `- ${n.id} · ${STATUS_OUT[n.bug.status]} · ${n.bug.title}`).join('\n'))}`;
+          return `${tx('NO creé el fallo: ya hay reportes parecidos en {app}. Si es lo mismo, agrega un comentario con comment_bug; si es distinto, repite report_bug con not_duplicate=true.', { app: shortName(app) })}\n${data('fallos', dup.map((n) => `- ${n.id} · ${STATUS_OUT[n.bug.status]} · ${n.bug.title}`).join('\n'))}`;
         }
       }
       await takeWrite(ctx.env, ctx.email);
@@ -482,7 +487,7 @@ export const TOOLS = [
       const id = await ctx.fs.createBug(ctx.email, { projectId: app.id, date: gtDay(), text: `${title}\n\n${what}`.slice(0, 5000), bug });
       const who = nameOf(ctx.email);
       console.log(LOG, 'mcp_report', { id, kind: a.kind, app: app.id, by: who });
-      return `Listo: creé el fallo ${id} en ${shortName(app)} (${KINDS[a.kind]}, ${bug.severity}). ${owner()?.name} lo ve en la web, en Fallos. Dile a la persona que quedó registrado.`;
+      return tx('Listo: creé el fallo {id} en {app} ({kind}, {severity}). {owner} lo ve en la web, en Fallos. Dile a la persona que quedó registrado.', { id, app: shortName(app), kind: KINDS[a.kind], severity: bug.severity, owner: owner()?.name });
     },
   },
   {
@@ -500,14 +505,14 @@ export const TOOLS = [
     },
     async run(ctx, a) {
       const text = clean(a.text, 2000);
-      if (!text) throw new McpError('La nota está vacía.');
+      if (!text) throw new McpError(tx('La nota está vacía.'));
       const app = resolveApp(await ctx.apps(), a.app);
       await takeWrite(ctx.env, ctx.email);
       const proposal = a.propuesta === true;
       const id = await ctx.fs.createNote(ctx.email, { projectId: app.id, date: gtDay(), text, proposal });
       console.log(LOG, 'mcp_note', { id, app: app.id, proposal, by: nameOf(ctx.email) });
-      const link = a.foto === true ? `\nPara adjuntar una captura, la persona la sube en un toque desde la web (inicia sesión con su Google): ${ctx.env.WEB_ORIGIN}/#/foto/${id}` : '';
-      return `Listo: nota ${id} en ${shortName(app)} (${proposal ? `PROPUESTA: la decide ${owner()?.name}, no es un hecho` : 'hecho'}). Se ve en la web.${link}`;
+      const link = a.foto === true ? `\n${tx('Para adjuntar una captura, la persona la sube en un toque desde la web (inicia sesión con su Google): {link}', { link: `${ctx.env.WEB_ORIGIN}/#/foto/${id}` })}` : '';
+      return `${tx('Listo: nota {id} en {app} ({what}). Se ve en la web.', { id, app: shortName(app), what: proposal ? tx('PROPUESTA: la decide {owner}, no es un hecho', { owner: owner()?.name }) : lang() === 'en' ? 'fact' : 'hecho' })}${link}`;
     },
   },
   {
@@ -516,12 +521,12 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string', description: 'Hasta 2000 caracteres.' } }, required: ['id', 'text'] },
     async run(ctx, a) {
       const text = clean(a.text, 2000);
-      if (!text) throw new McpError('El comentario está vacío.');
+      if (!text) throw new McpError(tx('El comentario está vacío.'));
       const n = await ctx.bug(a.id);
       await takeWrite(ctx.env, ctx.email);
       await ctx.fs.addComment(n.id, ctx.email, text);
       console.log(LOG, 'mcp_comment', { id: n.id, by: nameOf(ctx.email) });
-      return `Comentario agregado al fallo ${n.id}.`;
+      return tx('Comentario agregado al fallo {id}.', { id: n.id });
     },
   },
   {
@@ -539,12 +544,12 @@ export const TOOLS = [
       const apps = await ctx.apps();
       const app = a.app ? taskApp(apps, a.app) : null;
       const status = a.status === 'hechas' ? 'hecha' : a.status === 'todas' ? null : 'pendiente';
-      const name = (id) => (id === GENERAL_ID ? 'General' : shortName(apps.find((x) => x.id === id) || { id }));
+      const name = (id) => (id === GENERAL_ID ? tx('General') : shortName(apps.find((x) => x.id === id) || { id }));
       const keep = (x) => (!app || x.projectId === app.id) && (!a.para || x.assignee === a.para || x.assignee === 'cualquiera');
       const [tasks, replies] = await Promise.all([ctx.fs.listTasks(status), recentReplies(ctx.fs, keep)]);
       const all = await withClaims(ctx.env, 'tarea', tasks.filter(keep));
       const rows = (status === 'pendiente' ? sortTasks(all, gtDay()) : all.sort((x, y) => String(y.createdAt).localeCompare(String(x.createdAt)))).slice(0, 60);
-      const none = `No hay tareas ${status === 'hecha' ? 'hechas' : status ? 'abiertas' : ''}${app ? ` en ${name(app.id)}` : ''}.`;
+      const none = `${status === 'hecha' ? tx('No hay tareas hechas') : status ? tx('No hay tareas abiertas') : tx('No hay tareas ')}${app ? tx(' en {app}', { app: name(app.id) }) : ''}.`;
       if (!rows.length) return replies ? data('tareas', `${replies}\n\n${none}`) : none;
       const byApp = new Map();
       for (const x of rows) byApp.set(name(x.projectId), [...(byApp.get(name(x.projectId)) || []), x]);
@@ -560,7 +565,7 @@ export const TOOLS = [
       const thread = await ctx.fs.comments(t.id, 'tasks');
       const photos = await Promise.all(thread.flatMap((c) => c.photos || []).slice(-4).map((id) => ctx.fs.getPhoto(id).catch(() => null)));
       return {
-        text: data('tarea', `${taskLine(t)}\n${contextText(t)}${t.receipt && t.status === 'hecha' ? `RECIBO DE CIERRE\n${receiptText(t.receipt)}\n` : ''}${thread.length ? thread.map(replyLine).join('\n') : 'Sin respuestas todavía.'}${await prText(ctx, `tarea:${t.id}`, t.receipt?.links)}\nEn la web: ${ctx.env.WEB_ORIGIN}/#/tarea/${t.id}`),
+        text: data('tarea', `${taskLine(t)}\n${contextText(t)}${t.receipt && t.status === 'hecha' ? `${tx('RECIBO DE CIERRE')}\n${receiptText(t.receipt)}\n` : ''}${thread.length ? thread.map(replyLine).join('\n') : tx('Sin respuestas todavía.')}${await prText(ctx, `tarea:${t.id}`, t.receipt?.links)}\n${tx('En la web: {link}', { link: `${ctx.env.WEB_ORIGIN}/#/tarea/${t.id}` })}`),
         images: photos.filter(Boolean).map((p) => ({ mimeType: p.mime, data: String(p.data).replace(/^data:[^,]*,/, '') })),
       };
     },
@@ -582,10 +587,10 @@ export const TOOLS = [
     async run(ctx, a) {
       const text = clean(a.texto, 2000);
       const t = await ctx.task(a.id);
-      const link = a.foto === true ? `Para la captura, la persona abre este enlace (entra con su Google) y la sube ahí: ${ctx.env.WEB_ORIGIN}/#/tarea/${t.id}` : '';
+      const link = a.foto === true ? tx('Para la captura, la persona abre este enlace (entra con su Google) y la sube ahí: {link}', { link: `${ctx.env.WEB_ORIGIN}/#/tarea/${t.id}` }) : '';
       if (!text) {
-        if (link) return `No guardé nada todavía. ${link}`;
-        throw new McpError('Falta la respuesta (texto).');
+        if (link) return `${tx('No guardé nada todavía.')} ${link}`;
+        throw new McpError(tx('Falta la respuesta (texto).'));
       }
       const close = a.cerrar === true && isPending(t);
       if (close) await guardClose(ctx, t, a);
@@ -593,7 +598,7 @@ export const TOOLS = [
       await ctx.fs.addTaskReply(t.id, ctx.email, text);
       if (close) { await ctx.fs.setTaskStatus(t.id, ctx.email, 'hecha'); await releaseClaim(ctx.env, `tarea:${t.id}`); }
       console.log(LOG, 'mcp_task_reply', { id: t.id, close, by: nameOf(ctx.email) });
-      return [`Listo: la respuesta quedó en la tarea ${t.id}, a nombre de ${nameOf(ctx.email)}${close ? ', y la tarea quedó hecha' : ''}.`, link].filter(Boolean).join(' ');
+      return [tx('Listo: la respuesta quedó en la tarea {id}, a nombre de {who}{closed}.', { id: t.id, who: nameOf(ctx.email), closed: close ? tx(', y la tarea quedó hecha') : '' }), link].filter(Boolean).join(' ');
     },
   },
   {
@@ -620,13 +625,13 @@ export const TOOLS = [
     },
     async run(ctx, a) {
       const text = clean(a.text, 500);
-      if (!text) throw new McpError('Falta el texto de la tarea.');
+      if (!text) throw new McpError(tx('Falta el texto de la tarea.'));
       const app = taskApp(await ctx.apps(), a.app);
-      if (a.prioridad && !PRIORITIES.some((p) => p.value === a.prioridad)) throw new McpError('Prioridad inválida. Usa: alta, media o baja.');
-      if (a.fecha_limite && !isValidDueDate(a.fecha_limite)) throw new McpError('fecha_limite inválida. Usa el formato YYYY-MM-DD (por ejemplo 2026-12-05).');
+      if (a.prioridad && !PRIORITIES.some((p) => p.value === a.prioridad)) throw new McpError(tx('Prioridad inválida. Usa: alta, media o baja.'));
+      if (a.fecha_limite && !isValidDueDate(a.fecha_limite)) throw new McpError(tx('fecha_limite inválida. Usa el formato YYYY-MM-DD (por ejemplo 2026-12-05).'));
       if (!a.not_duplicate) {
         const dup = similarTasks(await ctx.fs.listTasks('pendiente'), text, app.id).filter((x) => x.projectId === app.id);
-        if (dup.length) return `NO creé la tarea: ya hay una parecida abierta en ${app.id === GENERAL_ID ? 'General' : shortName(app)}. Si es la misma, no hace falta otra; si es distinta, repite con not_duplicate=true.\n${data('tareas', dup.map(taskLine).join('\n'))}`;
+        if (dup.length) return `${tx('NO creé la tarea: ya hay una parecida abierta en {app}. Si es la misma, no hace falta otra; si es distinta, repite con not_duplicate=true.', { app: app.id === GENERAL_ID ? tx('General') : shortName(app) })}\n${data('tareas', dup.map(taskLine).join('\n'))}`;
       }
       await takeWrite(ctx.env, ctx.email);
       const assignee = assignees().some((x) => x.value === a.para) ? a.para : defaultAssignee(ctx.email);
@@ -644,10 +649,10 @@ export const TOOLS = [
       }
       console.log(LOG, 'mcp_task', { id, app: app.id, by: nameOf(ctx.email), context: Object.keys(extra), contextLost });
       const mailed = '';
-      const ctxNote = contextLost ? ' OJO: el contexto y la fuente no se guardaron (falta publicar las reglas nuevas); la tarea sí.'
-        : !Object.keys(extra).length ? ' Sin contexto ni fuente: la próxima vez manda contexto y fuente para que la persona la cierre sin buscar.'
-          : dropped.length ? ` No guardé: ${dropped.join('; ')}.` : '';
-      return `Listo: tarea ${id} en ${app.id === GENERAL_ID ? 'General' : shortName(app)}, para ${personLabel(assignee)}${a.prioridad ? `, prioridad ${a.prioridad}` : ''}${a.fecha_limite ? `, vence ${a.fecha_limite}` : ''}. Se ve en la web (Tareas y Resumen).${mailed}${ctxNote}`;
+      const ctxNote = contextLost ? tx(' OJO: el contexto y la fuente no se guardaron (falta publicar las reglas nuevas); la tarea sí.')
+        : !Object.keys(extra).length ? tx(' Sin contexto ni fuente: la próxima vez manda contexto y fuente para que la persona la cierre sin buscar.')
+          : dropped.length ? tx(' No guardé: {what}.', { what: dropped.join('; ') }) : '';
+      return `${tx('Listo: tarea {id} en {app}, para {who}{prio}{due}. Se ve en la web (Tareas y Resumen).', { id, app: app.id === GENERAL_ID ? tx('General') : shortName(app), who: personLabel(assignee), prio: a.prioridad ? tx(', prioridad {p}', { p: tx(a.prioridad) }) : '', due: a.fecha_limite ? tx(', vence {day}', { day: a.fecha_limite }) : '' })}${mailed}${ctxNote}`;
     },
   },
   {
@@ -658,14 +663,14 @@ export const TOOLS = [
       const x = await ctx.task(a.id);
       const { id } = x;
       const status = a.reabrir === true ? 'abierta' : 'hecha';
-      if (x.status === status) return `La tarea ${id} ya estaba ${status === 'hecha' ? 'hecha' : 'abierta'}.`;
+      if (x.status === status) return status === 'hecha' ? tx('La tarea {id} ya estaba hecha.', { id }) : tx('La tarea {id} ya estaba abierta.', { id });
       const receipt = status === 'hecha' ? receiptOf(a) : null;
       if (receipt) await guardClose(ctx, x, a);
       await takeWrite(ctx.env, ctx.email);
       await ctx.fs.setTaskStatus(id, ctx.email, status, receipt);
       if (receipt) await releaseClaim(ctx.env, `tarea:${id}`);
       console.log(LOG, 'mcp_task_status', { id, status, by: nameOf(ctx.email) });
-      return `Tarea ${id} ${status === 'hecha' ? 'cerrada (hecha)' : 'reabierta'}: ${x.text}`;
+      return `${status === 'hecha' ? tx('Tarea {id} cerrada (hecha)', { id }) : tx('Tarea {id} reabierta', { id })}: ${x.text}`;
     },
   },
   {
@@ -688,13 +693,13 @@ export const TOOLS = [
       const item = `${kind}:${x.id}`;
       const code = clean(a.clave, 40);
       if (a.soltar === true) {
-        if (!code) throw new McpError('Para soltarlo manda la clave que te dio take_task.');
-        return await releaseClaim(ctx.env, item, code) ? `Listo: ${item} quedó libre.` : 'No lo tenías con esa clave: ya venció, se soltó o lo tomó otro.';
+        if (!code) throw new McpError(tx('Para soltarlo manda la clave que te dio take_task.'));
+        return await releaseClaim(ctx.env, item, code) ? tx('Listo: {item} quedó libre.', { item }) : tx('No lo tenías con esa clave: ya venció, se soltó o lo tomó otro.');
       }
-      if (kind === 'fallo' ? !OPEN.has(x.bug.status) : !isPending(x)) throw new McpError('Ya está cerrado: no hay nada que tomar.');
-      const got = await takeClaim(ctx.env, { item, email: ctx.email, agent: clean(a.agente, 60) || 'un asistente', code, force: a.confirmado === true });
-      if (!got.ok) return `NO lo tomes: ${claimText(got.claim) || 'otro agente lo acaba de tomar'}. Trabaja en otra cosa o espera a que venza. Solo si la persona te dice que se lo quites, repite con confirmado=true.`;
-      return `Listo: es tuyo por ${CLAIM_MIN} minutos. Clave: ${got.code}. Úsala para renovar (take_task con la misma clave), soltar o cerrar. Si abres un PR, pon este enlace en su descripción para que quede unido, y "Cierra" delante si lo resuelve entero (se cierra solo al mezclarlo): ${ctx.env.WEB_ORIGIN}/#/${kind}/${x.id}`;
+      if (kind === 'fallo' ? !OPEN.has(x.bug.status) : !isPending(x)) throw new McpError(tx('Ya está cerrado: no hay nada que tomar.'));
+      const got = await takeClaim(ctx.env, { item, email: ctx.email, agent: clean(a.agente, 60) || tx('un asistente'), code, force: a.confirmado === true });
+      if (!got.ok) return tx('NO lo tomes: {claim}. Trabaja en otra cosa o espera a que venza. Solo si la persona te dice que se lo quites, repite con confirmado=true.', { claim: claimText(got.claim) || tx('otro agente lo acaba de tomar') });
+      return tx('Listo: es tuyo por {min} minutos. Clave: {code}. Úsala para renovar (take_task con la misma clave), soltar o cerrar. Si abres un PR, pon este enlace en su descripción para que quede unido, y "Cierra" delante si lo resuelve entero (se cierra solo al mezclarlo): {link}', { min: CLAIM_MIN, code: got.code, link: `${ctx.env.WEB_ORIGIN}/#/${kind}/${x.id}` });
     },
   },
   {
@@ -703,19 +708,19 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { id: { type: 'string' }, status: { type: 'string', enum: Object.keys(STATUS_IN) }, ...receiptProps, ...guardProps }, required: ['id', 'status'] },
     ownerOnly: true,
     async run(ctx, a) {
-      if (!isOwner(ctx.email)) throw new McpError(`Solo ${owner()?.name} puede cambiar el estado de un fallo. Puedes dejar un comentario con comment_bug.`);
-      if (!STATUS_IN[a.status]) throw new McpError(`Estado inválido. Usa: ${Object.keys(STATUS_IN).join(', ')}.`);
+      if (!isOwner(ctx.email)) throw new McpError(tx('Solo {owner} puede cambiar el estado de un fallo. Puedes dejar un comentario con comment_bug.', { owner: owner()?.name }));
+      if (!STATUS_IN[a.status]) throw new McpError(tx('Estado inválido. Usa: {list}.', { list: Object.keys(STATUS_IN).join(', ') }));
       const n = await ctx.bug(a.id);
       const item = `fallo:${n.id}`;
       await guardClaim(ctx, item, a);
-      if (a.status === 'no_es_fallo' && a.confirmado !== true) throw new McpError(`No lo cambié: "no es fallo" descarta lo que reportó ${nameOf(n.createdBy)}. Pregúntale a la persona y, con su sí, repite con confirmado=true.`);
+      if (a.status === 'no_es_fallo' && a.confirmado !== true) throw new McpError(tx('No lo cambié: "no es fallo" descarta lo que reportó {who}. Pregúntale a la persona y, con su sí, repite con confirmado=true.', { who: nameOf(n.createdBy) }));
       const receipt = a.status === 'arreglado' ? receiptOf(a) : null;
       await takeWrite(ctx.env, ctx.email);
-      if (receipt) await ctx.fs.addComment(n.id, ctx.email, `RECIBO DE CIERRE\n${receiptText(receipt)}`);
+      if (receipt) await ctx.fs.addComment(n.id, ctx.email, `${tx('RECIBO DE CIERRE')}\n${receiptText(receipt)}`);
       await ctx.fs.setBug(n.id, ctx.email, { ...n.bug, status: STATUS_IN[a.status] });
       if (!OPEN.has(STATUS_IN[a.status])) await releaseClaim(ctx.env, item);
       console.log(LOG, 'mcp_status', { id: n.id, from: n.bug.status, to: STATUS_IN[a.status] });
-      return `Fallo ${n.id}: ${STATUS_OUT[n.bug.status]} → ${a.status}.`;
+      return tx('Fallo {id}: {from} → {to}.', { id: n.id, from: STATUS_OUT[n.bug.status], to: a.status });
     },
   },
 ];
@@ -725,9 +730,9 @@ const allowed = (tool, auth, env) => (!tool.ownerOnly || isOwner(auth.email)) &&
 
 async function callTool(env, auth, name, args) {
   const tool = TOOLS.find((t) => t.name === name);
-  if (!tool) throw new McpError(`Herramienta desconocida: ${name}`);
-  if (isWriteTool(tool) && !writesOn(env)) throw new McpError(WRITES_OFF);
-  if (!allowed(tool, auth, env)) throw new McpError(auth.rt?.read ? 'Esta conexión es de solo lectura: puede consultar, no escribir. Para escribir, la persona vuelve a conectar Bibliotecario sin marcar "Solo lectura".' : `Solo ${owner()?.name} puede usar ${name}.`);
+  if (!tool) throw new McpError(tx('Herramienta desconocida: {name}', { name }));
+  if (isWriteTool(tool) && !writesOn(env)) throw new McpError(tx(WRITES_OFF));
+  if (!allowed(tool, auth, env)) throw new McpError(auth.rt?.read ? tx('Esta conexión es de solo lectura: puede consultar, no escribir. Para escribir, la persona vuelve a conectar Bibliotecario sin marcar "Solo lectura".') : tx('Solo {owner} puede usar {name}.', { owner: owner()?.name, name }));
   const idToken = await idTokenFor(env, auth.rtHash, auth.rt);
   let appsCache = null;
   const fs = firestoreClient(env.FIREBASE_PROJECT_ID, idToken);
@@ -736,13 +741,13 @@ async function callTool(env, auth, name, args) {
     apps: async () => (appsCache ||= await appIndex(env, idToken)),
     bug: async (id) => {
       const n = await fs.getBug(clean(id, 60)).catch((e) => { if (e.status === 404) return null; throw e; });
-      if (!n) throw new McpError(`No existe un fallo con id "${clean(id, 60)}". Usa search_bugs.`);
+      if (!n) throw new McpError(tx('No existe un fallo con id "{id}". Usa search_bugs.', { id: clean(id, 60) }));
       return n;
     },
     task: async (raw) => {
       const id = clean(raw, 60);
       const t = id && await fs.getTask(id).catch((e) => { if (e.status === 404) return null; throw e; });
-      if (!t?.text) throw new McpError(`No existe una tarea con id "${id}". Usa list_tasks.`);
+      if (!t?.text) throw new McpError(tx('No existe una tarea con id "{id}". Usa list_tasks.', { id }));
       return t;
     },
   };
@@ -751,6 +756,9 @@ async function callTool(env, auth, name, args) {
   return out;
 }
 
+/** English edition: the descriptions of the parameters in its language (the names and the values stay as they are: they are the API). */
+const schemaText = (schema) => (lang() === 'en' && schema.properties
+  ? { ...schema, properties: Object.fromEntries(Object.entries(schema.properties).map(([k, p]) => [k, p.description ? { ...p, description: tx(p.description) } : p])) } : schema);
 /** The "para" of the task tools offers the people of today. */
 const withPeople = (schema) => (schema.properties?.para
   ? { ...schema, properties: { ...schema.properties, para: { ...schema.properties.para, enum: assignees().map((a) => a.value) } } } : schema);
@@ -776,7 +784,7 @@ async function rpc(env, auth, msg, onError) {
     case 'ping': return reply({});
     case 'tools/list': {
       const tools = TOOLS.filter((t) => allowed(t, auth, env))
-        .map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description: withTeam(description), inputSchema: withPeople(inputSchema), annotations }));
+        .map(({ name, title, description, inputSchema, annotations }) => ({ name, title: tx(title), description: withTeam(tx(description)), inputSchema: withPeople(schemaText(inputSchema)), annotations }));
       // How many tools each client gets (`npx wrangler tail`): if a client shows fewer, the gap is on its side.
       console.log(LOG, 'mcp_tools_list', { n: tools.length, by: nameOf(auth.email), client: auth.rt?.clientId?.slice(0, 10) });
       return reply({ tools });
@@ -793,11 +801,11 @@ async function rpc(env, auth, msg, onError) {
         await log(err instanceof McpError || denied ? 'rechazada' : 'error');
         if (err instanceof McpError) return reply({ isError: true, content: [{ type: 'text', text: err.message }] });
         if (denied) console.log(LOG, 'mcp_tool_denied', msg.params?.name, err.message); else onError(`conector ${msg.params?.name}`, err);
-        return reply({ isError: true, content: [{ type: 'text', text: denied ? 'Bibliotecario no te dejó hacer eso (permiso).' : 'Error interno de Bibliotecario; intenta de nuevo en un momento.' }] });
+        return reply({ isError: true, content: [{ type: 'text', text: denied ? tx('Bibliotecario no te dejó hacer eso (permiso).') : tx('Error interno de Bibliotecario; intenta de nuevo en un momento.') }] });
       }
     }
     default:
-      return msg.id === undefined ? null : fail(-32601, `Método no soportado: ${msg.method}`);
+      return msg.id === undefined ? null : fail(-32601, tx('Método no soportado: {method}', { method: msg.method }));
   }
 }
 
@@ -819,7 +827,7 @@ async function mcp(request, env, onError) {
   if (request.method === 'DELETE') return new Response(null, { status: 204, headers: OPEN_CORS });
   if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'POST', ...OPEN_CORS } });
   const body = await request.json().catch(() => null);
-  if (!body) return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'JSON inválido' } }, 400, OPEN_CORS);
+  if (!body) return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: tx('JSON inválido') } }, 400, OPEN_CORS);
   try {
     const batch = Array.isArray(body);
     const out = (await Promise.all((batch ? body : [body]).map((m) => rpc(env, auth, m, onError)))).filter(Boolean);

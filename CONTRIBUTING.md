@@ -1,19 +1,24 @@
-# Contributing
+# Cómo contribuir
 
-Thanks for wanting to make Bibliotecario better. Ideas, bug reports and pull requests are welcome, in English or Spanish.
+**Español** · [English](CONTRIBUTING.en.md)
 
-- **Ideas and bugs**: open an issue. Say what you tried, what you expected and what happened.
-- **Pull requests**: one purpose per PR, with a short description of what changed and how you checked it.
-  Before opening it: `npm run lint` (zero), `npm test`, and `npm run test:rules` if you touched `firestore.rules`.
-- **Rules that keep it working**
-  - The Firestore rules are the real gate. A new field goes in the rules first, with a test in `tests/`.
-  - Nothing on screen without a source; what is not known is said, never made up.
-  - A calendar day is the team's day: convert instants with `gtDay()` from `public/dates.js`, never `toISOString().slice(0, 10)`.
-  - Every color is a token (light and dark), touch targets are 44 px, and inline `style` attributes are dropped by the CSP:
-    build nodes with `el()` from `public/ui.js`.
-  - No secrets in the repo. The tools use your `firebase login` or `GOOGLE_APPLICATION_CREDENTIALS`.
-  - A new MCP tool needs its test in `worker/test/core.test.mjs`.
-- **Translations**: the interface is in Spanish. A translation layer is a welcome contribution; open an issue first so we agree on
-  the shape.
+Gracias por querer mejorar Bibliotecario. Las ideas, los reportes de fallos y los pull requests son bienvenidos, en español o en inglés.
 
-By contributing you agree that your work is released under the MIT license of this project.
+- **Ideas y fallos**: abre un issue. Di qué intentaste, qué esperabas y qué pasó.
+- **Pull requests**: un propósito por PR, con una descripción corta de qué cambió y cómo lo comprobaste.
+  Antes de abrirlo: `npm run lint` (en cero), `npm test`, y `npm run test:rules` si tocaste `firestore.rules`.
+- **Reglas que lo mantienen funcionando**
+  - Las reglas de Firestore son la puerta real. Un campo nuevo va primero en las reglas, con su prueba en `tests/`.
+  - Nada en pantalla sin fuente; lo que no se sabe se dice, nunca se inventa.
+  - Un día del calendario es el día del equipo: convierte los instantes con `gtDay()` de `public/dates.js`, nunca con
+    `toISOString().slice(0, 10)`.
+  - Todo color es un token (claro y oscuro), las zonas de toque miden 44 px y la CSP descarta los atributos `style`: arma los nodos
+    con `el()` de `public/ui.js`.
+  - Nada de secretos en el repo. Las herramientas usan tu `firebase login` o `GOOGLE_APPLICATION_CREDENTIALS`.
+  - Una herramienta MCP nueva necesita su prueba en `worker/test/core.test.mjs`.
+- **Idiomas**: la interfaz y la puerta MCP hablan español (por defecto) e inglés (`lang: 'en'` en `public/config.js`). Todo texto
+  que lee una persona o un agente pasa por `tx()` o `txn()` de `public/i18n.js`, con el texto en español como llave, y su inglés va
+  en `public/i18n-en.js`. `npm test` falla si un texto no tiene su inglés o si una pantalla en inglés deja algo en español
+  (`worker/test/web-en.test.mjs`, `worker/test/door-en.test.mjs`). ¿Otro idioma? Abre un issue primero para acordar la forma.
+
+Al contribuir aceptas que tu trabajo se publica con la licencia MIT de este proyecto.

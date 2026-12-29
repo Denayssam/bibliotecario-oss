@@ -4,6 +4,7 @@
 // [registro] = Bibliotecario or a store recorded it by itself (focus time, store versions).
 // Pure: used by mcp.js and worker/test/origin.test.mjs. It only adds text at the end of lines; it never removes any.
 import { gtDay, daysBetween } from '../../public/dates.js';
+import { tx } from '../../public/i18n.js';
 
 export const OLD_AFTER_DAYS = 30;
 
@@ -16,7 +17,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}/;
 export function mark(kind, date, now = gtDay(), detail = '') {
   const day = DAY.exec(String(date || ''))?.[0];
   const age = day ? daysBetween(day, now) : null;
-  return `[${[kind, day || 'sin fecha', detail, age > OLD_AFTER_DAYS && `hace ${age} días: confírmalo`].filter(Boolean).join(' · ')}]`;
+  return `[${[tx(kind), day || tx('sin fecha'), detail, age > OLD_AFTER_DAYS && tx('hace {n} días: confírmalo', { n: age })].filter(Boolean).join(' · ')}]`;
 }
 
 /** The mark of a ficha field from its provenance ({source, date}); the CSV is agent data that nobody verified. */

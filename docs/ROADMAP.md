@@ -1,36 +1,40 @@
-# Roadmap
+# Hoja de ruta
 
-Everything here is a **proposal**: nothing below is built unless the README or the install guide says so, and no date or price on
-this page is a commitment. Ideas, votes and pull requests are welcome in the issues.
+**Español** · [English](ROADMAP.en.md)
 
-## Built today
+Todo aquí es una **propuesta**: nada de lo de abajo está hecho salvo que el README o la guía de instalación lo digan, y ninguna fecha
+ni precio de esta página es un compromiso. Las ideas, los votos y los pull requests son bienvenidos en los issues.
 
-- The board (Apps, Resumen, Decidir, Tareas, Fallos, Semana, Equipo) on the free plans of Firebase and Cloudflare Workers.
-- The MCP door for AI agents, read-only by default, writes behind `DOOR_WRITES = "on"`.
-- Backups: local (`npm run backup`) and optional daily backups to Cloudflare R2.
+## Lo que ya está
 
-## Next, once the repo is public
+- El tablero (Apps, Resumen, Decidir, Tareas, Fallos, Semana, Equipo) en los planes gratis de Firebase y Cloudflare Workers.
+- La puerta MCP para agentes de IA, en solo lectura por defecto; las escrituras, con `DOOR_WRITES = "on"`.
+- Respaldos: locales (`npm run backup`) y, si quieres, diarios a Cloudflare R2.
+- Español e inglés: la interfaz y la puerta enteras, con `lang` en `public/config.js`.
 
-- **List the door in MCP directories**, so a team can find it from its agent: the Official MCP Registry, Glama, mcp.so, MCP Market
-  and the awesome-mcp-servers list. Each one asks for a public repo and a short description; `llms.txt` is the starting text.
-- **Agents beyond Claude.** VS Code, Codex and Cursor sign in through redirects the door already accepts (README, "Agents"), but
-  none is tested yet. Wanted: a short report per client (works / fails, with the redirect it sent).
-- **English interface.** Today the web and the tool texts are in Spanish.
+## Lo siguiente, cuando el repo sea público
 
-## Later: a hosted version (idea, not built)
+- **Publicar la puerta en directorios MCP**, para que un equipo la encuentre desde su agente: el Official MCP Registry, Glama, mcp.so,
+  MCP Market y la lista awesome-mcp-servers. Cada uno pide un repo público y una descripción corta; `llms.txt` es el texto de partida.
+- **Agentes además de Claude.** VS Code, Codex y Cursor entran por regresos que la puerta ya acepta (README, "Conecta tu agente"), pero ninguno
+  está probado todavía. Se busca: un reporte corto por cliente (funciona / falla, con el regreso que mandó).
+- **Más idiomas.** El mecanismo está (`public/i18n.js`); falta quien traduzca y pruebe con un equipo real.
 
-For a team that does not want to run Firebase and Cloudflare itself, a hosted Bibliotecario could come in three plans. Names,
-limits and prices are open; nothing is decided:
+## Más adelante: una versión alojada (idea, no está hecha)
 
-| Plan (proposal) | For | Idea |
+Para un equipo que no quiera administrar Firebase y Cloudflare, un Bibliotecario alojado podría tener tres planes. Los nombres, los
+límites y los precios están abiertos; nada está decidido:
+
+| Plan (propuesta) | Para | Idea |
 | --- | --- | --- |
-| Free | trying it | one app, a small team |
-| Solo | one founder with several apps | every app, one person, R2 backups included |
-| Team | a team of people and agents | every app, several people, the owner's controls |
+| Gratis | probarlo | una app, un equipo pequeño |
+| Solo | un fundador con varias apps | todas las apps, una persona, respaldo a R2 incluido |
+| Equipo | un equipo de personas y agentes | todas las apps, varias personas, los controles del dueño |
 
-The self-hosted edition stays free and MIT either way.
+La edición que instalas tú sigue siendo gratis y MIT en cualquier caso.
 
-## Open questions
+## Preguntas abiertas
 
-- Should the R2 backup also carry bug photos and the D1 tables? Today they stay in the local backup (CPU time on the free plan).
-- An optional key of its own (AES-GCM) for the R2 backup, on top of R2's encryption at rest?
+- ¿El respaldo a R2 debería llevar también las fotos de los fallos y las tablas de D1? Hoy se quedan en el respaldo local (tiempo
+  de CPU en el plan gratis).
+- ¿Una llave propia opcional (AES-GCM) para el respaldo a R2, además del cifrado en reposo de R2?

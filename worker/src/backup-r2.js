@@ -7,6 +7,7 @@
 // - It never keeps an empty backup, and it reads the gzip back before keeping it. The last KEEP files stay; older ones are deleted.
 // - R2 encrypts every object at rest (AES-256). Nothing here adds a key of its own: whoever can read the bucket can read the backup,
 //   so keep the bucket private (the default) and the Cloudflare account to the people who own the data.
+import { tx } from '../../public/i18n.js';
 
 /** Top-level collections in the backup, and the comments that hang from them. Bug photos stay in the local backup only (size). */
 export const BACKUP_COLLECTIONS = ['members', 'projects', 'tasks', 'notes'];
@@ -23,8 +24,8 @@ export const backupReady = (env) => Boolean(env?.BACKUPS && String(env?.FIREBASE
 /** The service-account JSON, checked. Throws a plain sentence (never the key) when it is not one. */
 export function parseServiceAccount(raw) {
   let sa;
-  try { sa = JSON.parse(String(raw)); } catch { throw new Error('FIREBASE_SERVICE_ACCOUNT no es un JSON válido (pega el archivo de la llave entero).'); }
-  if (!sa?.client_email || !/-----BEGIN PRIVATE KEY-----/.test(sa.private_key || '')) throw new Error('FIREBASE_SERVICE_ACCOUNT no parece la llave de una cuenta de servicio (faltan client_email o private_key).');
+  try { sa = JSON.parse(String(raw)); } catch { throw new Error(tx('FIREBASE_SERVICE_ACCOUNT no es un JSON válido (pega el archivo de la llave entero).')); }
+  if (!sa?.client_email || !/-----BEGIN PRIVATE KEY-----/.test(sa.private_key || '')) throw new Error(tx('FIREBASE_SERVICE_ACCOUNT no parece la llave de una cuenta de servicio (faltan client_email o private_key).'));
   return sa;
 }
 
@@ -44,14 +45,14 @@ export async function accessToken(sa, { fetchImpl = fetch, now = Date.now() } = 
     body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${b64url(sig)}` }),
   });
   const out = await res.json().catch(() => ({}));
-  if (!res.ok || !out.access_token) throw new Error(`Google no dio acceso a la cuenta de servicio (${res.status} ${out.error || ''})`.trim());
+  if (!res.ok || !out.access_token) throw new Error(tx('Google no dio acceso a la cuenta de servicio ({why})', { why: `${res.status} ${out.error || ''}`.trim() }));
   return out.access_token;
 }
 
 /** "2026-12-20T15:00:00.123456Z" -> [seconds, nanos], exact to the nanosecond (Date would round to milliseconds). */
 export function timestampParts(text) {
   const m = String(text).match(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z$/);
-  if (!m) throw new Error(`fecha de Firestore inesperada: ${text}`);
+  if (!m) throw new Error(tx('fecha de Firestore inesperada: {text}', { text }));
   return [Math.floor(Date.parse(`${m[1]}Z`) / 1000), Number((m[2] || '').padEnd(9, '0'))];
 }
 
@@ -65,7 +66,7 @@ export function decodeValue(v) {
   if ('timestampValue' in v) return { $timestamp: timestampParts(v.timestampValue) };
   if ('arrayValue' in v) return (v.arrayValue.values || []).map(decodeValue);
   if ('mapValue' in v) return decodeFields(v.mapValue.fields || {});
-  throw new Error(`Tipo de Firestore sin respaldo: ${Object.keys(v)[0]}`);
+  throw new Error(tx('Tipo de Firestore sin respaldo: {type}', { type: Object.keys(v)[0] }));
 }
 export const decodeFields = (fields) => Object.fromEntries(Object.entries(fields).map(([k, x]) => [k, decodeValue(x)]));
 
@@ -80,7 +81,7 @@ async function readAll(projectId, token, collectionId, allDescendants, fetchImpl
     const res = await fetchImpl(`https://firestore.googleapis.com/v1/${root}:runQuery`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery }),
     });
-    if (!res.ok) throw new Error(`Firestore respondió ${res.status} al leer ${collectionId}`);
+    if (!res.ok) throw new Error(tx('Firestore respondió {status} al leer {what}', { status: res.status, what: collectionId }));
     const rows = (await res.json()).filter((r) => r.document);
     for (const { document: d } of rows) docs[d.name.slice(root.length + 1)] = decodeFields(d.fields || {});
     if (rows.length < PAGE) return docs;
@@ -91,7 +92,7 @@ async function readAll(projectId, token, collectionId, allDescendants, fetchImpl
 /** The whole backup, in memory: { project, taken_at, docs }. */
 export async function dumpFirestore(env, { fetchImpl = fetch, now = Date.now() } = {}) {
   const projectId = String(env.FIREBASE_PROJECT_ID || '');
-  if (!projectId) throw new Error('Falta FIREBASE_PROJECT_ID en el Worker.');
+  if (!projectId) throw new Error(tx('Falta FIREBASE_PROJECT_ID en el Worker.'));
   const token = await accessToken(parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT), { fetchImpl, now });
   const docs = {};
   for (const c of BACKUP_COLLECTIONS) Object.assign(docs, await readAll(projectId, token, c, false, fetchImpl));
@@ -119,10 +120,10 @@ async function listKeys(bucket) {
 export async function runBackup(env, { fetchImpl = fetch, now = Date.now() } = {}) {
   const backup = await dumpFirestore(env, { fetchImpl, now });
   const count = Object.keys(backup.docs).length;
-  if (!count) throw new Error('Firestore respondió vacío: no se guarda un respaldo vacío.');
+  if (!count) throw new Error(tx('Firestore respondió vacío: no se guarda un respaldo vacío.'));
   const body = await gzip(JSON.stringify(backup));
   const back = JSON.parse(await gunzip(body));
-  if (Object.keys(back.docs || {}).length !== count) throw new Error('El respaldo comprimido no se pudo leer de vuelta: no se guarda.');
+  if (Object.keys(back.docs || {}).length !== count) throw new Error(tx('El respaldo comprimido no se pudo leer de vuelta: no se guarda.'));
   const key = `${PREFIX}completo-${backup.taken_at.replace(/[:.]/g, '-')}.json.gz`;
   await env.BACKUPS.put(key, body, { httpMetadata: { contentType: 'application/gzip' }, customMetadata: { docs: String(count) } });
   const old = (await listKeys(env.BACKUPS)).slice(0, -KEEP);

@@ -4,6 +4,7 @@ import { isPending, taskMillis } from './task-rules.js';
 import { shortName } from './project-rules.js';
 import { repoSlug } from './github-rules.js';
 import { whereItLives } from './app-links.js';
+import { tx } from './i18n.js';
 
 export const WEEKS_BACK = 4; // hasta donde llegan los PR guardados (PR_DAYS)
 const GENERAL = '_general';
@@ -26,7 +27,7 @@ export function weekByApp({ projects, tasks, notes, prs }, { from, to }) {
   const inWeek = (day) => Boolean(day) && day >= from && day <= to;
   const count = (list, fn) => list.filter(fn).length;
   const apps = projects.filter((p) => p.status !== 'Archived').map((p) => ({ id: p.id, name: shortName(p), p }));
-  const rows = [...apps, { id: GENERAL, name: 'General (sin app)', p: {} }].map(({ id, name, p }) => {
+  const rows = [...apps, { id: GENERAL, name: tx('General (sin app)'), p: {} }].map(({ id, name, p }) => {
     const mine = tasks.filter((t) => t.projectId === id);
     const bugs = notes.filter((n) => n.projectId === id && n.type === 'fallo' && n.bug);
     const slug = repoSlug(whereItLives(p).repo)?.toLowerCase();

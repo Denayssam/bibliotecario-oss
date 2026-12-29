@@ -4,11 +4,12 @@ import { el, tag } from './ui.js';
 import { readDoc } from './data.js';
 import { softFail } from './error-report.js';
 import { PR_STATE, prUrl, prLabel } from './github-rules.js';
+import { tx } from './i18n.js';
 
 const STATE_CLASS = { merged: 'type-feedback', open: 'type-decision' };
 
 export async function loadPrs(db) {
-  const snap = await readDoc(doc(db, 'meta', 'prs'), 'meta-prs').catch(softFail(null, 'los PR de GitHub'));
+  const snap = await readDoc(doc(db, 'meta', 'prs'), 'meta-prs').catch(softFail(null, tx('los PR de GitHub')));
   return snap?.data()?.list || [];
 }
 

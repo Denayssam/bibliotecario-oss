@@ -3,22 +3,29 @@
 // No guarda nada nuevo: lee las tareas, las notas y los PR que ya existen. Lo que deduce del texto lo marca como deducido.
 import { today, daysBetween, gtDay, weekStart } from './dates.js';
 import { isPending, dueInfo, taskMillis, RECOMMENDATION_PREFIX, sourceKindLabel } from './task-rules.js';
+import { tx, txn, lang } from './i18n.js';
 
 /**
  * Qué tipo de acto pide cada tarea. El orden importa: gana el primero que encaja. `batch` = se puede cerrar en lote con una sola
  * respuesta (porque la respuesta es la misma para todas). `weight` = cuánto pesa en "las siguientes decisiones".
  */
 export const ACTS = [
-  { id: 'seguridad', label: 'Avisos de seguridad', one: 'Aviso de seguridad', verb: 'Confirmar', batch: 'Todo en orden', weight: 40,
+  { id: 'seguridad', label: tx('Avisos de seguridad'), one: tx('Aviso de seguridad'), verb: tx('Confirmar'), batch: tx('Todo en orden'), weight: 40,
     // Solo lo que pide confirmar que fuiste tú (o revisar una alerta de acceso): "Confirmar con Ana el monto" no es un aviso de seguridad.
-    re: /^confirmar (que fuiste|que fue|quien|con \S+ que fue)|^revisar la alerta\b|si no (fuiste|fue|la reconoces|lo reconoces)\b/ },
-  { id: 'pagar', label: 'Pagos y facturas', one: 'Pago', verb: 'Pagar', weight: 70, re: /^pagar\b|\bfactura\b(?!.*\bsat\b)/ },
-  { id: 'decidir', label: 'Decisiones', one: 'Decisión', verb: 'Decidir', weight: 100, re: /^(decidir|elegir|definir|escoger)\b|\bdecidir (si|que|el|la|las|los|cual|con)\b/ },
-  { id: 'probar', label: 'Pruebas en un dispositivo', one: 'Prueba', verb: 'Probar', weight: 60, re: /^probar\b|testflight|en (tu|el) (celular|iphone|tel[eé]fono)|en android/ },
-  { id: 'revisar', label: 'Revisar y aprobar', one: 'Revisión', verb: 'Revisar', weight: 80, re: /^(revisar|autorizar|aprobar|aceptar|mezclar|publicar)\b/ },
-  { id: 'consola', label: 'Entrar a una consola', one: 'Consola', verb: 'Configurar', weight: 50, re: /^(activar|configurar|crear|agregar|poner|conectar|instalar|retirar|eliminar)\b|wrangler|botfather|cloudflare|consola/ },
-  { id: 'contactar', label: 'Hacer o contactar', one: 'Encargo', verb: 'Hacer', weight: 55, re: /^(llamar|escribir|contestar|responder|dar seguimiento|entregar|pedir|conseguir|grabar|preparar|hacer)\b/ },
-  { id: 'otro', label: 'Otras', one: 'Pendiente', verb: 'Resolver', weight: 45, re: /./ },
+    re: /^confirmar (que fuiste|que fue|quien|con \S+ que fue)|^revisar la alerta\b|si no (fuiste|fue|la reconoces|lo reconoces)\b/,
+    en: /^confirm (it was you|that it was you|that you|who)|^review the (security )?alert\b|if (it was not you|it wasn't you|you don't recognize)\b/ },
+  { id: 'pagar', label: tx('Pagos y facturas'), one: tx('Pago'), verb: tx('Pagar'), weight: 70, re: /^pagar\b|\bfactura\b(?!.*\bsat\b)/, en: /^pay\b|\binvoice\b|\bbill\b/ },
+  { id: 'decidir', label: tx('Decisiones'), one: tx('Decisión'), verb: tx('Decidir'), weight: 100, re: /^(decidir|elegir|definir|escoger)\b|\bdecidir (si|que|el|la|las|los|cual|con)\b/,
+    en: /^(decide|choose|pick|define)\b|\bdecide (whether|if|on|between|which|what|the)\b/ },
+  { id: 'probar', label: tx('Pruebas en un dispositivo'), one: tx('Prueba'), verb: tx('Probar'), weight: 60, re: /^probar\b|testflight|en (tu|el) (celular|iphone|tel[eé]fono)|en android/,
+    en: /^(test|try)\b|testflight|on (your|the|a) (phone|iphone|device)|on android/ },
+  { id: 'revisar', label: tx('Revisar y aprobar'), one: tx('Revisión'), verb: tx('Revisar'), weight: 80, re: /^(revisar|autorizar|aprobar|aceptar|mezclar|publicar)\b/,
+    en: /^(review|authorize|approve|accept|merge|publish|ship)\b/ },
+  { id: 'consola', label: tx('Entrar a una consola'), one: tx('Consola'), verb: tx('Configurar'), weight: 50, re: /^(activar|configurar|crear|agregar|poner|conectar|instalar|retirar|eliminar)\b|wrangler|botfather|cloudflare|consola/,
+    en: /^(enable|turn on|set up|configure|create|add|connect|install|remove|delete)\b|wrangler|botfather|cloudflare|console/ },
+  { id: 'contactar', label: tx('Hacer o contactar'), one: tx('Encargo'), verb: tx('Hacer'), weight: 55, re: /^(llamar|escribir|contestar|responder|dar seguimiento|entregar|pedir|conseguir|grabar|preparar|hacer)\b/,
+    en: /^(call|write|e-?mail|reply|answer|follow up|deliver|ask|get|record|prepare|do|send)\b/ },
+  { id: 'otro', label: tx('Otras'), one: tx('Pendiente'), verb: tx('Resolver'), weight: 45, re: /./ },
 ];
 const ACT = Object.fromEntries(ACTS.map((a) => [a.id, a]));
 export const actOf = (id) => ACT[id] || ACT.otro;
@@ -30,15 +37,19 @@ const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g
 export function classifyTask(t) {
   if (t.studyId || (Array.isArray(t.options) && t.options.length >= 2)) return 'decidir';
   const text = plain(t.text);
-  return ACTS.find((a) => a.re.test(text))?.id || 'otro';
+  // English edition: a task may be written in either language (the Spanish words still count).
+  return ACTS.find((a) => a.re.test(text) || (lang() === 'en' && a.en?.test(text)))?.id || 'otro';
 }
 
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "13 dic" (con el año si no es el de `now`); '' sin día. */
 export function dayLabel(day, now = today()) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
   if (!m) return '';
-  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}${m[1] !== String(now).slice(0, 4) ? ` ${m[1]}` : ''}`;
+  const year = m[1] !== String(now).slice(0, 4) ? ` ${m[1]}` : '';
+  if (lang() === 'en') return `${MONTHS_EN[Number(m[2]) - 1]} ${Number(m[3])}${year ? `,${year}` : ''}`; // "Dec 13", "Dec 13, 2025"
+  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}${year}`;
 }
 
 /** Días que lleva esperando (desde que se creó, día de la zona del equipo). */
@@ -91,16 +102,16 @@ export function urgencyWhy(t, now = today()) {
   const d = waitingDays(t, now);
   return [
     due?.label,
-    t.priority === 'alta' && 'prioridad alta',
-    t.status === 'en_curso' && 'en curso',
-    d >= 2 && `espera hace ${d} días`,
-    d === 1 && 'desde ayer',
-    d === 0 && 'nueva de hoy',
+    t.priority === 'alta' && tx('prioridad alta'),
+    t.status === 'en_curso' && tx('en curso'),
+    d >= 2 && tx('espera hace {n} días', { n: d }),
+    d === 1 && tx('desde ayer'),
+    d === 0 && tx('nueva de hoy'),
   ].filter(Boolean);
 }
 
 // ---------- context of one task ----------
-const ORIGIN = { web: 'en la web', claude: 'con su asistente (Claude)' };
+const ORIGIN = { web: tx('en la web'), claude: tx('con su asistente (Claude)') };
 const URL_RE = /https:\/\/[^\s)<>"']+/g;
 /** Quien manda un aviso o un correo, dicho en el texto: "aviso de Apple del 14-dic", "Apple avisó el 17-dic", "GitHub avisó". */
 const SENDER_RES = [
@@ -110,6 +121,10 @@ const SENDER_RES = [
 ];
 const MAIL_HINT = /\b(?:avis[oó]|avisa|avisos?|correo|mand[oó])(?![a-z])/i; // no \b at the end: "avisó" ends in a non-ASCII letter
 const DATE_HINT = /\b(\d{1,2})-(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)\b/i;
+// The same, for a task written in English (English edition only): "alert from Apple", "GitHub sent", "e-mail from Stripe".
+const NAME = String.raw`([A-Z][\w.&-]*(?: [A-Z][\w.&-]*){0,2})`;
+const SENDER_RES_EN = [new RegExp(String.raw`\b(?:e-?mail|alert|notice|message) from ${NAME}`), new RegExp(String.raw`\b${NAME} (?:sent|wrote|asked|alerted|emailed)\b`)];
+const MAIL_HINT_EN = /\b(?:e-?mail|alert|notice|sent|emailed)\b/i;
 
 /**
  * De dónde vino una tarea. Si la tarea trae `source`, eso; si no, lo que dice su texto, marcado `inferred: true`
@@ -118,16 +133,20 @@ const DATE_HINT = /\b(\d{1,2})-(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)
 export function sourceOf(t) {
   if (t.source?.kind) return { kind: t.source.kind, label: t.source.label || sourceKindLabel(t.source.kind), url: t.source.url || null, date: t.source.date || null, inferred: false };
   const text = String(t.text || '');
-  if (t.studyId) return { kind: 'estudio', label: 'Recomendación de un estudio de Investigación', url: null, inferred: false };
+  if (t.studyId) return { kind: 'estudio', label: tx('Recomendación de un estudio de Investigación'), url: null, inferred: false };
   if (MAIL_HINT.test(text)) {
     const sender = SENDER_RES.map((re) => re.exec(text)?.[1]).find(Boolean);
     const day = DATE_HINT.exec(text);
     return {
       kind: 'correo', inferred: true, url: null,
-      label: `${sender ? `Correo o aviso de ${sender.replace(/\s+(del?|el|la)$/i, '')}` : 'Un correo o aviso'}${day ? ` del ${day[1]}-${day[2].toLowerCase()}` : ''}`,
+      label: `${sender ? tx('Correo o aviso de {sender}', { sender: sender.replace(/\s+(del?|el|la)$/i, '') }) : tx('Un correo o aviso')}${day ? tx(' del {day}', { day: `${day[1]}-${day[2].toLowerCase()}` }) : ''}`,
     };
   }
-  if (/\bPR\s?#?\d+/i.test(text)) return { kind: 'pr', label: 'Trabajo de un agente de código (un PR)', url: null, inferred: true };
+  if (lang() === 'en' && MAIL_HINT_EN.test(text)) {
+    const sender = SENDER_RES_EN.map((re) => re.exec(text)?.[1]).find(Boolean);
+    return { kind: 'correo', inferred: true, url: null, label: sender ? tx('Correo o aviso de {sender}', { sender }) : tx('Un correo o aviso') };
+  }
+  if (/\bPR\s?#?\d+/i.test(text)) return { kind: 'pr', label: tx('Trabajo de un agente de código (un PR)'), url: null, inferred: true };
   return null;
 }
 
@@ -259,20 +278,20 @@ export function brief({ tasks = [], notes = [], person = 'cualquiera', email = '
   };
 }
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => txn(n, `{n} ${one}`, `{n} ${many}`);
 
 /** Una o dos frases que dicen cómo está todo, para leer primero (lo más importante adelante). */
 export function headline({ stats, queue, batches, stale, appCount }) {
-  if (!stats.pending) return 'No te espera nada. Todo lo tuyo está al día.';
+  if (!stats.pending) return tx('No te espera nada. Todo lo tuyo está al día.');
   const overdue = queue.filter((t) => dueInfo(t)?.overdue).length;
   const batchTotal = batches.reduce((n, b) => n + b.tasks.length, 0);
   const first = overdue
-    ? `${plural(overdue, 'pendiente está vencido', 'pendientes están vencidos')}; ${stats.decisions ? `${plural(stats.decisions, 'decisión espera', 'decisiones esperan')} tu criterio` : 'no hay decisiones abiertas'}.`
-    : stats.decisions ? `${plural(stats.decisions, 'decisión espera', 'decisiones esperan')} tu criterio, en ${plural(appCount, 'app', 'apps')}.`
-      : `No hay decisiones abiertas: ${plural(queue.length, 'encargo te espera', 'encargos te esperan')}.`;
+    ? tx('{a}; {b}.', { a: plural(overdue, 'pendiente está vencido', 'pendientes están vencidos'), b: stats.decisions ? tx('{d} tu criterio', { d: plural(stats.decisions, 'decisión espera', 'decisiones esperan') }) : tx('no hay decisiones abiertas') })
+    : stats.decisions ? tx('{d} tu criterio, en {apps}.', { d: plural(stats.decisions, 'decisión espera', 'decisiones esperan'), apps: plural(appCount, 'app', 'apps') })
+      : tx('No hay decisiones abiertas: {q}.', { q: plural(queue.length, 'encargo te espera', 'encargos te esperan') });
   const rest = [
-    batchTotal && `${plural(batchTotal, 'aviso se cierra', 'avisos se cierran')} con una sola respuesta`,
-    stale.length && `${plural(stale.length, 'lleva', 'llevan')} más de ${STALE_DAYS} días sin moverse`,
+    batchTotal && tx('{a} con una sola respuesta', { a: plural(batchTotal, 'aviso se cierra', 'avisos se cierran') }),
+    stale.length && tx('{a} más de {d} días sin moverse', { a: plural(stale.length, 'lleva', 'llevan'), d: STALE_DAYS }),
   ].filter(Boolean);
-  return rest.length ? `${first} Además, ${rest.join(' y ')}.` : first;
+  return rest.length ? tx('{first} Además, {rest}.', { first, rest: rest.join(tx(' y ')) }) : first;
 }

@@ -2,12 +2,13 @@
 // Contract of tasks/{id}: status abierta|en_curso|hecha; priority alta|media|baja (optional);
 // dueDate 'YYYY-MM-DD' = a day in the team's zone (optional). "Pending" = anything not hecha.
 import { today, daysBetween } from './dates.js';
+import { tx } from './i18n.js';
 
 export const STATUSES = ['abierta', 'en_curso', 'hecha'];
 export const PRIORITIES = [
-  { value: 'alta', label: 'Alta' },
-  { value: 'media', label: 'Media' },
-  { value: 'baja', label: 'Baja' },
+  { value: 'alta', label: tx('Alta') },
+  { value: 'media', label: tx('Media') },
+  { value: 'baja', label: tx('Baja') },
 ];
 const PRIO_RANK = { alta: 0, media: 1, baja: 2 };
 export const DUE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,10 +30,10 @@ export const taskMillis = (ts) => {
 export function dueInfo(t, now = today()) {
   if (!t.dueDate) return null;
   const days = daysBetween(now, t.dueDate);
-  if (days < 0) return { days, overdue: true, kind: 'vencida', label: days === -1 ? 'vencida ayer' : `vencida hace ${-days} días` };
-  if (days === 0) return { days, overdue: false, kind: 'hoy', label: 'vence hoy' };
-  if (days === 1) return { days, overdue: false, kind: 'manana', label: 'vence mañana' };
-  return { days, overdue: false, kind: 'futura', label: `vence en ${days} días` };
+  if (days < 0) return { days, overdue: true, kind: 'vencida', label: days === -1 ? tx('vencida ayer') : tx('vencida hace {n} días', { n: -days }) };
+  if (days === 0) return { days, overdue: false, kind: 'hoy', label: tx('vence hoy') };
+  if (days === 1) return { days, overdue: false, kind: 'manana', label: tx('vence mañana') };
+  return { days, overdue: false, kind: 'futura', label: tx('vence en {n} días', { n: days }) };
 }
 
 /** Pending order: en curso first, then overdue, then priority alta>media>baja>none, then nearest due date, then newest. */
@@ -50,7 +51,7 @@ export function sortTasks(tasks, now = today()) {
 
 /** Short plain-text summary of the extras ("en curso · prioridad alta · vence mañana"), '' when there are none. */
 export function taskExtras(t, now = today()) {
-  return [t.status === 'en_curso' && 'en curso', t.priority && `prioridad ${t.priority}`, dueInfo(t, now)?.label].filter(Boolean).join(' · ');
+  return [t.status === 'en_curso' && tx('en curso'), t.priority && tx('prioridad {p}', { p: tx(t.priority) }), dueInfo(t, now)?.label].filter(Boolean).join(' · ');
 }
 
 // ---------- recommendations of the studies → "Decidir si aplicamos…" ----------
@@ -81,20 +82,20 @@ export function recommendationState(tasks, studyId) {
 // decision, so it can be decided with one tap; source.date = the day of the mail, meeting or session the task came from) and recommendation (what the assistant suggests and why). firestore.rules validates the
 // same limits. A task without them still works: the web rebuilds what it can (brief-rules.js) and says it was rebuilt.
 export const SOURCE_KINDS = [
-  { value: 'correo', label: 'Un correo' },
-  { value: 'sesion', label: 'Una sesión de agente' },
-  { value: 'chat', label: 'Una conversación' },
-  { value: 'estudio', label: 'Un estudio' },
-  { value: 'fallo', label: 'Un fallo' },
-  { value: 'reunion', label: 'Una reunión' },
-  { value: 'pr', label: 'Un PR de GitHub' },
-  { value: 'aviso', label: 'Un aviso del sistema' },
-  { value: 'otro', label: 'Otro' },
+  { value: 'correo', label: tx('Un correo') },
+  { value: 'sesion', label: tx('Una sesión de agente') },
+  { value: 'chat', label: tx('Una conversación') },
+  { value: 'estudio', label: tx('Un estudio') },
+  { value: 'fallo', label: tx('Un fallo') },
+  { value: 'reunion', label: tx('Una reunión') },
+  { value: 'pr', label: tx('Un PR de GitHub') },
+  { value: 'aviso', label: tx('Un aviso del sistema') },
+  { value: 'otro', label: tx('Otro') },
 ];
 export const CONTEXT_LIMITS = { context: 1500, label: 200, url: 500, option: 100, options: 4, recommendation: 300 };
 const oneLine = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const block = (s, n) => String(s ?? '').replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
-export const sourceKindLabel = (v) => SOURCE_KINDS.find((k) => k.value === v)?.label || 'Otro';
+export const sourceKindLabel = (v) => SOURCE_KINDS.find((k) => k.value === v)?.label || tx('Otro');
 
 /** "a | b | c", a list or nothing → up to 4 distinct non-empty answers. */
 export function parseOptions(v) {
@@ -119,13 +120,13 @@ export function cleanTaskContext({ context, sourceKind, sourceLabel, sourceUrl, 
   const label = oneLine(sourceLabel, CONTEXT_LIMITS.label);
   const url = oneLine(sourceUrl, CONTEXT_LIMITS.url);
   const kind = SOURCE_KINDS.some((k) => k.value === sourceKind) ? sourceKind : (label || url ? 'otro' : null);
-  if (sourceKind && !SOURCE_KINDS.some((k) => k.value === sourceKind)) dropped.push(`tipo de fuente "${oneLine(sourceKind, 30)}" (no existe; quedó como otro)`);
-  if (url && !/^https:\/\/[^\s]+$/i.test(url)) dropped.push('el enlace de la fuente (solo se guardan enlaces https)');
+  if (sourceKind && !SOURCE_KINDS.some((k) => k.value === sourceKind)) dropped.push(tx('tipo de fuente "{kind}" (no existe; quedó como otro)', { kind: oneLine(sourceKind, 30) }));
+  if (url && !/^https:\/\/[^\s]+$/i.test(url)) dropped.push(tx('el enlace de la fuente (solo se guardan enlaces https)'));
   const date = isValidDueDate(sourceDate) ? sourceDate : null;
-  if (sourceDate && !date) dropped.push('la fecha de la fuente (usa YYYY-MM-DD)');
+  if (sourceDate && !date) dropped.push(tx('la fecha de la fuente (usa YYYY-MM-DD)'));
   if (kind) fields.source = { kind, label: label || sourceKindLabel(kind), ...(url && /^https:\/\/[^\s]+$/i.test(url) ? { url } : {}), ...(date ? { date } : {}) };
   const opts = parseOptions(options);
-  if (opts.length === 1) dropped.push('una sola opción (hacen falta 2 a 4)');
+  if (opts.length === 1) dropped.push(tx('una sola opción (hacen falta 2 a 4)'));
   else if (opts.length) fields.options = opts;
   const r = oneLine(recommendation, CONTEXT_LIMITS.recommendation);
   if (r) fields.recommendation = r;
@@ -133,5 +134,6 @@ export function cleanTaskContext({ context, sourceKind, sourceLabel, sourceUrl, 
 }
 
 /** A decision is recorded as an answer that starts like this (tasks/{id}/comments are append-only: the record cannot be edited). */
-export const DECISION_PREFIX = 'Decisión: ';
-export const isDecisionReply = (c) => String(c?.text || '').startsWith(DECISION_PREFIX);
+export const DECISION_PREFIX = tx('Decisión: ');
+/** Both languages count: a team can switch its language and keep its history. */
+export const isDecisionReply = (c) => [DECISION_PREFIX, 'Decisión: '].some((p) => String(c?.text || '').startsWith(p));

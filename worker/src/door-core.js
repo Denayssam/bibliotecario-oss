@@ -1,6 +1,7 @@
 // The MCP door of the public edition (tools/export-public.mjs): its instructions and its get_app, for apps that are only a name and
 // an optional GitHub repo (the Apps screen, public/space.js). mcp.js uses them there instead of the full ones; here they are pure
 // so worker/test/door-core.test.mjs can check them in this repo too.
+import { tx } from '../../public/i18n.js';
 
 /**
  * Writes through the door are off unless the Worker var DOOR_WRITES is "on" (wrangler.toml ships "off"): a new install can let an
@@ -63,19 +64,19 @@ export const coreGetApp = (h) => ({
     const app = h.resolveApp(await ctx.apps(), a.app);
     const [p, bugs, notes, tasks, replies] = await Promise.all([ctx.fs.getProject(app.id), ctx.fs.allBugs().catch(() => []), ctx.fs.notesOf(app.id).catch(() => []),
       ctx.fs.listTasks('pendiente').catch(() => []),
-      h.recentReplies(ctx.fs, (x) => x.projectId === app.id).catch(() => 'No se pudieron leer las respuestas de las tareas.')]);
+      h.recentReplies(ctx.fs, (x) => x.projectId === app.id).catch(() => tx('No se pudieron leer las respuestas de las tareas.'))]);
     const now = h.gtDay();
     const openTasks = h.sortTasks(await h.withClaims(ctx.env, 'tarea', tasks.filter((x) => x.projectId === app.id)), now);
     const open = bugs.filter((n) => n.projectId === app.id && h.OPEN.has(n.bug?.status));
     const recent = notes.filter((n) => n.type !== 'fallo').slice(0, 15);
     const lines = [
       `${h.shortName(p)} (id ${p.id})`,
-      p.repo ? `Repositorio: https://github.com/${p.repo} [dicho]` : 'Sin repositorio de GitHub anotado.',
+      p.repo ? tx('Repositorio: https://github.com/{repo} [dicho]', { repo: p.repo }) : tx('Sin repositorio de GitHub anotado.'),
       ' ',
-      openTasks.length ? `Tareas pendientes (${openTasks.length}; se cierran con close_task):\n${openTasks.slice(0, 20).map((t) => `${h.taskLine(t)} [dicho]`).join('\n')}` : 'Sin tareas pendientes.',
+      openTasks.length ? `${tx('Tareas pendientes ({n}; se cierran con close_task):', { n: openTasks.length })}\n${openTasks.slice(0, 20).map((t) => `${h.taskLine(t)} ${tx('[dicho]')}`).join('\n')}` : tx('Sin tareas pendientes.'),
       replies,
-      open.length ? `Fallos abiertos (${open.length}):\n${open.slice(0, 15).map((n) => `- ${n.id} · ${h.STATUS_OUT[n.bug.status]} · ${h.KINDS[n.bug.kind || 'fallo']} · ${n.bug.title} ${h.mark('dicho', n.date, now)}`).join('\n')}` : 'Sin fallos abiertos.',
-      recent.length ? `Notas recientes (${recent.length}):\n${recent.map((n) => `${h.noteLine(n)} [dicho]`).join('\n')}` : 'Sin notas.',
+      open.length ? `${tx('Fallos abiertos ({n}):', { n: open.length })}\n${open.slice(0, 15).map((n) => `- ${n.id} · ${h.STATUS_OUT[n.bug.status]} · ${h.KINDS[n.bug.kind || 'fallo']} · ${n.bug.title} ${h.mark('dicho', n.date, now)}`).join('\n')}` : tx('Sin fallos abiertos.'),
+      recent.length ? `${tx('Notas recientes ({n}):', { n: recent.length })}\n${recent.map((n) => `${h.noteLine(n)} ${tx('[dicho]')}`).join('\n')}` : tx('Sin notas.'),
     ].filter((x) => x != null && x !== '');
     return h.data('apps', lines.join('\n'));
   },

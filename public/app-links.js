@@ -1,3 +1,4 @@
+import { tx } from './i18n.js';
 // Links of a published app (web, App Store, Google Play), built ONLY from the vault note Proyectos/<App>.md:
 // `url` (https), `app_store` (id…) and `google_play` (package). Nothing is guessed: a missing or malformed field = no link.
 // Pure (no DOM): used by the ficha (app.js), Accesos (control.js) and the tests.
@@ -18,7 +19,7 @@ export function appLinks(p) {
   const v = p?.vault || {};
   const out = [];
   const web = webUrl(v.url);
-  if (web) out.push({ kind: 'web', label: 'Sitio web', url: web });
+  if (web) out.push({ kind: 'web', label: tx('Sitio web'), url: web });
   const ios = STORE_ID.exec(String(v.app_store || '').trim());
   if (ios) out.push({ kind: 'ios', label: 'App Store', url: `https://apps.apple.com/app/id${ios[1]}` });
   const android = String(v.google_play || '').trim();

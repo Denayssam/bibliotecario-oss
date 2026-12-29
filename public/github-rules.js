@@ -1,3 +1,4 @@
+import { tx } from './i18n.js';
 // "Por mezclar": reglas puras,
 // sin DOM ni red, para resumir lo que GitHub dice de un repo: PRs abiertos y ramas con trabajo sin mezclar. Las usan el sync
 // (tools/github-status.mjs), la web (panel en la ficha) y el Worker (línea de get_app). Probadas en worker/test/github-rules.test.mjs.
@@ -61,7 +62,7 @@ export function githubLine(g) {
 
 export const PR_DAYS = 35;
 const MAX_LIST = 600; // meta/prs es un solo documento (tope de Firestore: 1 MB)
-export const PR_STATE = { merged: 'Mezclado', open: 'Abierto', draft: 'Borrador', closed: 'Cerrado sin mezclar' };
+export const PR_STATE = { merged: tx('Mezclado'), open: tx('Abierto'), draft: tx('Borrador'), closed: tx('Cerrado sin mezclar') };
 
 /** ['tarea:abc', 'fallo:xyz'] mencionados en un texto. */
 export const itemsIn = (text) => [...new Set([...String(text || '').matchAll(/#\/(tarea|fallo)\/([A-Za-z0-9_-]{6,60})/g)].map((m) => `${m[1]}:${m[2]}`))];

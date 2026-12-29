@@ -1,6 +1,7 @@
 // Quién usa la puerta MCP: una fila por llamada (herramienta e id, nunca lo escrito) y las conexiones abiertas, que se pueden cortar.
 // Se ve en la pantalla Equipo. El dueño ve todas; los demás, las suyas.
 import { isOwner, nameOf } from '../../public/people-rules.js';
+import { tx } from '../../public/i18n.js';
 
 export const CALLS_KEEP_DAYS = 90;
 const SHOWN = 50;
@@ -21,7 +22,7 @@ async function connections(env, user) {
     const rt = JSON.parse(await env.USAGE.get(name) || 'null');
     if (!rt || (rt.email !== user.email && !isOwner(user.email))) return null;
     const id = name.slice(3);
-    const client = rt.client || JSON.parse(await env.USAGE.get(`client:${rt.clientId}`) || 'null')?.name || 'Asistente';
+    const client = rt.client || JSON.parse(await env.USAGE.get(`client:${rt.clientId}`) || 'null')?.name || tx('Asistente');
     return { id, who: nameOf(rt.email), client, read: rt.read === true, since: rt.since || null, last: seen.get(connId(id)) || null };
   }));
   return all.filter(Boolean).sort((a, b) => String(b.last || b.since || '').localeCompare(String(a.last || a.since || '')));

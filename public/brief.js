@@ -15,16 +15,17 @@ import { ringsSvg, v2View, enterView } from './home-v2.js';
 import { rise, celebrateDone } from './motion.js';
 import { closeBatch, reopen, markDone, notApplicable, postpone, restoreDue, recordDecision } from './decide-actions.js';
 import { softFail, loadNotice } from './error-report.js';
+import { tx, txn, locale } from './i18n.js';
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const plural = (n, one, many) => txn(n, `{n} ${one}`, `{n} ${many}`);
 const appHref = (id) => (id && !id.startsWith('_') ? `#/p/${encodeURIComponent(id)}` : null);
 
 /** Lee lo que el resumen necesita. Una lectura que falla se dice: un resumen vacío solo puede significar "no hay nada". */
 export async function loadBriefData(db) {
   const failed = [];
   const [tasks, notes, prs] = await Promise.all([
-    loadTasks(db).catch((err) => { console.error(err); failed.push('las tareas'); return []; }),
-    loadNotes(db).catch(softFail([], 'las notas')),
+    loadTasks(db).catch((err) => { console.error(err); failed.push(tx('las tareas')); return []; }),
+    loadNotes(db).catch(softFail([], tx('las notas'))),
     loadPrs(db).catch(() => []),
   ]);
   return { tasks, notes, prs, failed };
@@ -34,37 +35,37 @@ export async function loadBriefData(db) {
 const actChip = (act) => el('span', { class: `bf-act act-${act.id}` }, act.one);
 
 /** La recomendación que dejó el asistente al crear la tarea (es su opinión, no un hecho). */
-export const recoLine = (text) => el('p', { class: 'bf-reco' }, el('strong', {}, 'Recomendación del asistente: '), text);
+export const recoLine = (text) => el('p', { class: 'bf-reco' }, el('strong', {}, tx('Recomendación del asistente: ')), text);
 
 /** "De dónde viene": la fuente, quién y cuándo, el porqué y lo que pasaba en la app esos días. Lo usan las tarjetas, Decidir y #/tarea/<id>. */
 export function contextPanel(t, { notes = [], projects = [], prs = [], compact = false, reco = true } = {}) {
   const c = taskContext(t, { notes, appName: (id) => taskAppName(projects, id), nameOf: authorName });
   const src = c.source;
   const createdLine = [
-    c.created.day && `Creada el ${dayLabel(c.created.day)}${c.created.days ? ` (hace ${plural(c.created.days, 'día', 'días')})` : ' (hoy)'}`,
-    c.created.by && `por ${c.created.by}`,
+    c.created.day && `${tx('Creada el {day}', { day: dayLabel(c.created.day) })}${c.created.days ? tx(' (hace {d})', { d: plural(c.created.days, 'día', 'días') }) : tx(' (hoy)')}`,
+    c.created.by && tx('por {who}', { who: c.created.by }),
     c.created.via,
   ].filter(Boolean).join(' ');
   const linked = prsFor(prs, `tarea:${t.id}`, [t.receipt?.links, ...c.links].filter(Boolean).join(' '));
   return el('div', { class: `bf-context${compact ? ' is-compact' : ''}` },
     el('dl', { class: 'bf-facts' },
-      el('dt', {}, 'De dónde viene'),
+      el('dt', {}, tx('De dónde viene')),
       el('dd', {}, src
         ? [src.url ? el('a', { href: src.url, target: '_blank', rel: 'noopener noreferrer' }, src.label) : src.label,
-          el('span', { class: 'muted' }, ` · ${sourceKindLabel(src.kind)}${src.date ? `, del ${dayLabel(src.date)}` : ''}`), src.inferred ? el('span', { class: 'bf-unverified' }, 'deducido del texto') : null]
-        : el('span', { class: 'muted' }, 'No se guardó la fuente.')),
-      el('dt', {}, 'Cuándo y quién'),
-      el('dd', {}, createdLine || 'Sin fecha'),
+          el('span', { class: 'muted' }, ` · ${sourceKindLabel(src.kind)}${src.date ? tx(', del {day}', { day: dayLabel(src.date) }) : ''}`), src.inferred ? el('span', { class: 'bf-unverified' }, tx('deducido del texto')) : null]
+        : el('span', { class: 'muted' }, tx('No se guardó la fuente.'))),
+      el('dt', {}, tx('Cuándo y quién')),
+      el('dd', {}, createdLine || tx('Sin fecha')),
       el('dt', {}, 'App'),
       el('dd', {}, appHref(t.projectId) ? el('a', { href: appHref(t.projectId) }, c.app) : c.app),
-      c.decided ? [el('dt', {}, 'Cerrada'), el('dd', {}, `el ${dayLabel(c.decided.day)}${c.decided.by ? ` por ${c.decided.by}` : ''}`)] : null,
-      c.replies ? [el('dt', {}, 'Respuestas'), el('dd', {}, el('a', { href: `#/tarea/${t.id}` }, `${plural(c.replies, 'respuesta', 'respuestas')}${c.lastReplyDay ? `, la última el ${dayLabel(c.lastReplyDay)}` : ''}`))] : null),
+      c.decided ? [el('dt', {}, tx('Cerrada')), el('dd', {}, `${tx('el {day}', { day: dayLabel(c.decided.day) })}${c.decided.by ? tx(' por {who}', { who: c.decided.by }) : ''}`)] : null,
+      c.replies ? [el('dt', {}, tx('Respuestas')), el('dd', {}, el('a', { href: `#/tarea/${t.id}` }, `${plural(c.replies, 'respuesta', 'respuestas')}${c.lastReplyDay ? tx(', la última el {day}', { day: dayLabel(c.lastReplyDay) }) : ''}`))] : null),
     c.context ? el('p', { class: 'bf-why' }, c.context)
-      : compact ? null : el('p', { class: 'bf-why muted' }, 'Esta tarea no trae su porqué guardado. Lo de arriba se armó con su texto, su fecha y las notas de la app de esos días.'),
+      : compact ? null : el('p', { class: 'bf-why muted' }, tx('Esta tarea no trae su porqué guardado. Lo de arriba se armó con su texto, su fecha y las notas de la app de esos días.')),
     reco && c.recommendation ? recoLine(c.recommendation) : null,
     c.links.length ? el('ul', { class: 'bf-links' }, c.links.map((u) => el('li', {}, el('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, u.replace(/^https:\/\//, ''))))) : null,
-    linked.length ? el('div', { class: 'bf-prs' }, el('h4', {}, 'En GitHub'), prItems(linked)) : null,
-    !compact && c.related.length ? el('div', { class: 'bf-related' }, el('h4', {}, `Lo que pasaba en ${c.app} esos días`),
+    linked.length ? el('div', { class: 'bf-prs' }, el('h4', {}, tx('En GitHub')), prItems(linked)) : null,
+    !compact && c.related.length ? el('div', { class: 'bf-related' }, el('h4', {}, tx('Lo que pasaba en {app} esos días', { app: c.app })),
       el('ul', {}, c.related.map((n) => el('li', {}, el('span', { class: 'muted small' }, `${dayLabel(n.date)}${n.by ? ` · ${n.by}` : ''}`), el('p', {}, n.text))))) : null);
 }
 
@@ -73,19 +74,19 @@ function decisionCard(ctx, data, t, i, onChange) {
   const act = actOf(classifyTask(t));
   const why = urgencyWhy(t);
   const card = el('article', { class: `bf-card act-${act.id}`, 'data-flip-id': t.id });
-  const open = el('details', { class: 'bf-more' }, el('summary', {}, 'De dónde viene'), contextPanel(t, { ...data, projects: ctx.projects, reco: !(Array.isArray(t.options) && t.options.length) }));
+  const open = el('details', { class: 'bf-more' }, el('summary', {}, tx('De dónde viene')), contextPanel(t, { ...data, projects: ctx.projects, reco: !(Array.isArray(t.options) && t.options.length) }));
   const busy = (on) => card.querySelectorAll('button').forEach((b) => { b.disabled = on; });
   async function act2(run, message, undo) {
     busy(true);
     try {
       const restore = await celebrateDone(card);
       try { await run(); } catch (err) { restore(); throw err; }
-      toast(message, undo ? { action: { label: 'Deshacer', run: async () => { await undo(); onChange(); } } } : {});
+      toast(message, undo ? { action: { label: tx('Deshacer'), run: async () => { await undo(); onChange(); } } } : {});
       onChange();
     } catch (err) {
       console.error(err);
       busy(false);
-      toast('No se pudo guardar. Revisa tu conexión e inténtalo otra vez.');
+      toast(tx('No se pudo guardar. Revisa tu conexión e inténtalo otra vez.'));
     }
   }
   fill(card,
@@ -94,19 +95,19 @@ function decisionCard(ctx, data, t, i, onChange) {
     el('h3', { class: 'bf-title' }, el('a', { href: `#/decidir/${t.id}` }, cardTitle(t))),
     // A decision with its options is decided right here, with one tap (the answer is the record: who and when).
     Array.isArray(t.options) && t.options.length && t.recommendation ? recoLine(t.recommendation) : null,
-    Array.isArray(t.options) && t.options.length ? el('div', { class: 'dc-options', role: 'group', 'aria-label': 'Opciones' }, t.options.map((o) => el('button', {
+    Array.isArray(t.options) && t.options.length ? el('div', { class: 'dc-options', role: 'group', 'aria-label': tx('Opciones') }, t.options.map((o) => el('button', {
       type: 'button', class: `dc-option${isRecommended(t, o) ? ' is-reco' : ''}`,
-      onclick: () => act2(() => recordDecision(ctx, t, o), `Decidido: ${o}`, () => reopen(ctx, t)),
+      onclick: () => act2(() => recordDecision(ctx, t, o), tx('Decidido: {text}', { text: o }), () => reopen(ctx, t)),
     }, el('span', {}, o)))) : null,
     open,
     el('div', { class: 'bf-actions' },
-      goButton(`#/decidir/${t.id}`, act.id === 'decidir' ? 'Decidir' : act.verb, { class: 'bf-go' }),
-      el('button', { type: 'button', class: 'ghost', onclick: () => act2(() => markDone(ctx, t), 'Hecha', () => reopen(ctx, t)) }, 'Ya está hecha'),
+      goButton(`#/decidir/${t.id}`, act.id === 'decidir' ? tx('Decidir') : act.verb, { class: 'bf-go' }),
+      el('button', { type: 'button', class: 'ghost', onclick: () => act2(() => markDone(ctx, t), tx('Hecha'), () => reopen(ctx, t)) }, tx('Ya está hecha')),
       el('button', { type: 'button', class: 'ghost', onclick: async () => {
         let due = null;
-        await act2(async () => { due = await postpone(ctx, t, 7); }, 'La pasé a la próxima semana', () => restoreDue(ctx, t));
+        await act2(async () => { due = await postpone(ctx, t, 7); }, tx('La pasé a la próxima semana'), () => restoreDue(ctx, t));
         if (due) card.dataset.due = due;
-      } }, 'La próxima semana')));
+      } }, tx('La próxima semana'))));
   return card;
 }
 
@@ -116,17 +117,17 @@ function batchCard(ctx, b, onChange) {
   const progress = el('p', { class: 'muted', role: 'status' });
   const go = el('button', { type: 'button', class: 'primary', onclick: async () => {
     go.disabled = true;
-    const { closed, failed } = await closeBatch(ctx, b.tasks, `Confirmado: ${b.act.batch.toLowerCase()}. (En lote desde el Resumen, el ${gtDay()}.)`,
-      (n, total) => { progress.textContent = `Cerrando ${n} de ${total}…`; });
-    toast(failed.length ? `Cerré ${closed.length}; ${failed.length} no se pudieron. Siguen en la lista.` : `Listo: ${plural(closed.length, 'aviso cerrado', 'avisos cerrados')}`,
-      closed.length ? { action: { label: 'Deshacer', run: async () => { for (const t of closed) await reopen(ctx, t).catch(() => {}); onChange(); } }, ms: 10000 } : {});
+    const { closed, failed } = await closeBatch(ctx, b.tasks, tx('Confirmado: {what}. (En lote desde el Resumen, el {day}.)', { what: b.act.batch.toLowerCase(), day: gtDay() }),
+      (n, total) => { progress.textContent = tx('Cerrando {n} de {total}…', { n, total }); });
+    toast(failed.length ? tx('Cerré {closed}; {failed} no se pudieron. Siguen en la lista.', { closed: closed.length, failed: failed.length }) : tx('Listo: {n}', { n: plural(closed.length, 'aviso cerrado', 'avisos cerrados') }),
+      closed.length ? { action: { label: tx('Deshacer'), run: async () => { for (const t of closed) await reopen(ctx, t).catch(() => {}); onChange(); } }, ms: 10000 } : {});
     onChange();
-  } }, `${b.act.batch} · cerrar ${b.tasks.length}`);
+  } }, tx('{what} · cerrar {n}', { what: b.act.batch, n: b.tasks.length }));
   return el('article', { class: `bf-batch act-${b.act.id}` },
     el('div', { class: 'bf-batch-head' }, el('strong', { class: 'bf-batch-n' }, String(b.tasks.length)), el('div', {},
-      el('h3', {}, b.act.label), el('p', { class: 'muted' }, 'La respuesta es la misma para todos: fuiste tú o lo reconoces. Lee la lista; si alguno no lo reconoces, ábrelo y contéstalo aparte antes de cerrar el resto.'))),
-    el('details', {}, el('summary', {}, `Ver los ${b.tasks.length}`), list),
-    el('div', { class: 'bf-actions' }, go, goButton(`#/decidir?lote=${b.act.id}`, 'Uno por uno', { class: 'ghost' })), progress);
+      el('h3', {}, b.act.label), el('p', { class: 'muted' }, tx('La respuesta es la misma para todos: fuiste tú o lo reconoces. Lee la lista; si alguno no lo reconoces, ábrelo y contéstalo aparte antes de cerrar el resto.')))),
+    el('details', {}, el('summary', {}, tx('Ver los {n}', { n: b.tasks.length })), list),
+    el('div', { class: 'bf-actions' }, go, goButton(`#/decidir?lote=${b.act.id}`, tx('Uno por uno'), { class: 'ghost' })), progress);
 }
 
 /** Las viejas sin movimiento: "¿siguen vigentes?" con dos respuestas rápidas por fila. */
@@ -135,56 +136,56 @@ function staleCard(ctx, stale, onChange) {
     const li = el('li', { class: 'bf-stale-row' });
     const run = async (fn, msg, undo) => {
       li.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      try { await fn(); toast(msg, { action: { label: 'Deshacer', run: async () => { await undo(); onChange(); } } }); onChange(); } catch (err) {
-        console.error(err); li.querySelectorAll('button').forEach((b) => { b.disabled = false; }); toast('No se pudo guardar. Inténtalo otra vez.');
+      try { await fn(); toast(msg, { action: { label: tx('Deshacer'), run: async () => { await undo(); onChange(); } } }); onChange(); } catch (err) {
+        console.error(err); li.querySelectorAll('button').forEach((b) => { b.disabled = false; }); toast(tx('No se pudo guardar. Inténtalo otra vez.'));
       }
     };
     fill(li, el('div', {}, el('a', { href: `#/tarea/${t.id}` }, cardTitle(t)),
       el('span', { class: 'muted small' }, `${taskAppName(ctx.projects, t.projectId)} · ${urgencyWhy(t).at(-1) || ''}`)),
     el('div', { class: 'bf-stale-actions' },
-      el('button', { type: 'button', class: 'ghost', onclick: () => run(() => notApplicable(ctx, t), 'Cerrada: ya no aplica', () => reopen(ctx, t)) }, 'Ya no aplica'),
-      el('button', { type: 'button', class: 'ghost', onclick: () => run(() => postpone(ctx, t, 14), 'Sigue: vuelve en 2 semanas', () => restoreDue(ctx, t)) }, 'Sigue')));
+      el('button', { type: 'button', class: 'ghost', onclick: () => run(() => notApplicable(ctx, t), tx('Cerrada: ya no aplica'), () => reopen(ctx, t)) }, tx('Ya no aplica')),
+      el('button', { type: 'button', class: 'ghost', onclick: () => run(() => postpone(ctx, t, 14), tx('Sigue: vuelve en 2 semanas'), () => restoreDue(ctx, t)) }, tx('Sigue'))));
     return li;
   };
   return el('section', { class: 'bf-section' },
-    el('h2', {}, '¿Siguen vigentes?'),
-    el('p', { class: 'muted' }, `${plural(stale.length, 'pendiente lleva', 'pendientes llevan')} más de ${STALE_DAYS} días sin respuesta ni fecha. Puede que ya se hayan hecho por fuera.`),
+    el('h2', {}, tx('¿Siguen vigentes?')),
+    el('p', { class: 'muted' }, tx('{a} más de {d} días sin respuesta ni fecha. Puede que ya se hayan hecho por fuera.', { a: plural(stale.length, 'pendiente lleva', 'pendientes llevan'), d: STALE_DAYS })),
     el('ul', { class: 'bf-stale' }, stale.slice(0, 8).map(row)),
-    stale.length > 8 ? el('a', { class: 'tn-link', href: '#/decidir?vigentes=1' }, `Revisar las ${stale.length} una por una`) : null);
+    stale.length > 8 ? el('a', { class: 'tn-link', href: '#/decidir?vigentes=1' }, tx('Revisar las {n} una por una', { n: stale.length })) : null);
 }
 
 /** Los cuatro números de arriba: el anillo de hoy, la racha, la semana y lo más viejo. */
 function heroStats(b) {
   const s = b.stats;
   const frac = Math.min(1, s.closedToday / s.goal);
-  const ring = el('div', { class: 'bf-ring' }, ringsSvg([{ id: 'move', frac }], `Hoy: ${s.closedToday} de ${s.goal}`),
-    el('span', { class: 'bf-ring-center' }, el('strong', {}, String(s.closedToday)), el('span', {}, `de ${s.goal}`)));
+  const ring = el('div', { class: 'bf-ring' }, ringsSvg([{ id: 'move', frac }], tx('Hoy: {n} de {goal}', { n: s.closedToday, goal: s.goal })),
+    el('span', { class: 'bf-ring-center' }, el('strong', {}, String(s.closedToday)), el('span', {}, tx('de {goal}', { goal: s.goal }))));
   const stat = (n, label, sub, tone = '') => el('div', { class: `bf-stat ${tone}`.trim() }, el('strong', { class: 'bf-num' }, n), el('span', { class: 'bf-label' }, label), sub ? el('span', { class: 'bf-sub' }, sub) : null);
   return el('div', { class: 'bf-stats' },
-    el('div', { class: 'bf-stat bf-stat-ring' }, ring, el('span', { class: 'bf-label' }, 'Hoy'), el('span', { class: 'bf-sub' }, frac >= 1 ? 'Meta del día cumplida' : `Cierra ${s.goal - s.closedToday} más`)),
-    stat(String(s.decisions), s.decisions === 1 ? 'decisión abierta' : 'decisiones abiertas', s.decisions ? 'esperan tu criterio' : 'ninguna te espera'),
-    stat(String(s.streak), s.streak === 1 ? 'día seguido' : 'días seguidos', s.streak ? `cerrando algo cada día · ${s.closedWeek} esta semana` : `Cierra una hoy y empieza · ${s.closedWeek} esta semana`, s.streak >= 3 ? 'is-hot' : ''),
-    stat(String(s.oldest), s.oldest === 1 ? 'día, la más vieja' : 'días, la más vieja', s.oldest > STALE_DAYS ? 'revisa si sigue vigente' : null, s.oldest > STALE_DAYS ? 'is-warn' : ''));
+    el('div', { class: 'bf-stat bf-stat-ring' }, ring, el('span', { class: 'bf-label' }, tx('Hoy')), el('span', { class: 'bf-sub' }, frac >= 1 ? tx('Meta del día cumplida') : tx('Cierra {n} más', { n: s.goal - s.closedToday }))),
+    stat(String(s.decisions), s.decisions === 1 ? tx('decisión abierta') : tx('decisiones abiertas'), s.decisions ? tx('esperan tu criterio') : tx('ninguna te espera')),
+    stat(String(s.streak), s.streak === 1 ? tx('día seguido') : tx('días seguidos'), s.streak ? tx('cerrando algo cada día · {n} esta semana', { n: s.closedWeek }) : tx('Cierra una hoy y empieza · {n} esta semana', { n: s.closedWeek }), s.streak >= 3 ? 'is-hot' : ''),
+    stat(String(s.oldest), s.oldest === 1 ? tx('día, la más vieja') : tx('días, la más vieja'), s.oldest > STALE_DAYS ? tx('revisa si sigue vigente') : null, s.oldest > STALE_DAYS ? 'is-warn' : ''));
 }
 
 /** Lo que no es decisión, contado por tipo (sin listar cada tarea): pagos, pruebas, consolas… Cada fila abre esas, una por una, en Decidir. */
 function byActSection(b, compact) {
   const total = b.byAct.reduce((n, x) => n + x.count, 0);
-  return el('section', { class: 'bf-section' }, el('h2', {}, 'Lo demás que te toca'),
-    el('p', { class: 'muted' }, `${plural(total, 'encargo', 'encargos')} que no piden decidir, sino hacer.${b.stats.later ? ` Otros ${b.stats.later} tienen fecha más adelante (vuelven ${LATER_DAYS} días antes).` : ''}`),
+  return el('section', { class: 'bf-section' }, el('h2', {}, tx('Lo demás que te toca')),
+    el('p', { class: 'muted' }, `${tx('{n} que no piden decidir, sino hacer.', { n: plural(total, 'encargo', 'encargos') })}${b.stats.later ? tx(' Otros {n} tienen fecha más adelante (vuelven {d} días antes).', { n: b.stats.later, d: LATER_DAYS }) : ''}`),
     el('ul', { class: 'bf-acts' }, b.byAct.slice(0, compact ? 4 : 8).map((x) => el('li', { class: `act-${x.act.id}` },
       el('a', { href: `#/decidir?tipo=${x.act.id}`, class: 'bf-act-row' },
         el('strong', { class: 'bf-act-n' }, String(x.count)),
         el('span', { class: 'bf-act-label' }, x.act.label),
         el('span', { class: 'muted small' }, x.first ? cardTitle(x.first) : ''),
-        el('span', { class: 'bf-act-go' }, x.oldest ? `la más vieja, ${plural(x.oldest, 'día', 'días')} ›` : '›'))))));
+        el('span', { class: 'bf-act-go' }, x.oldest ? tx('la más vieja, {d} ›', { d: plural(x.oldest, 'día', 'días') }) : '›'))))));
 }
 
 /** Las propuestas de función que dejó un asistente: son decisiones del dueño. Pasarla a tarea = sí, se hace; la nota sale de la bitácora. */
 function proposalsSection(ctx, proposals, compact, onChange) {
   const shown = proposals.slice(0, compact ? 2 : 6);
-  return el('section', { class: 'bf-section' }, el('h2', {}, 'Propuestas de los asistentes'),
-    el('p', { class: 'muted' }, `${plural(proposals.length, 'idea espera', 'ideas esperan')} tu sí o tu no. No son hechos: las propuso un asistente.`),
+  return el('section', { class: 'bf-section' }, el('h2', {}, tx('Propuestas de los asistentes')),
+    el('p', { class: 'muted' }, tx('{a} tu sí o tu no. No son hechos: las propuso un asistente.', { a: plural(proposals.length, 'idea espera', 'ideas esperan') })),
     el('ul', { class: 'bf-stale' }, shown.map((n) => {
       const li = el('li', { class: 'bf-stale-row' });
       fill(li, el('div', {}, el('span', {}, String(n.text || '').slice(0, 240)), el('span', { class: 'muted small' }, `${taskAppName(ctx.projects, n.projectId)} · ${n.date || ''}`)),
@@ -192,18 +193,18 @@ function proposalsSection(ctx, proposals, compact, onChange) {
           el('button', { type: 'button', class: 'ghost', onclick: async (e) => {
             e.currentTarget.disabled = true;
             // The note leaves the bitácora, so the task keeps where it came from: the full text as context, and who and when as its source.
-            const context = { context: String(n.text || ''), sourceKind: 'sesion', sourceLabel: `Propuesta de un asistente${n.createdBy ? ` (cuenta de ${authorName(n.createdBy)})` : ''} en la bitácora de ${taskAppName(ctx.projects, n.projectId)}`, sourceDate: n.date || null };
-            try { await noteToTask(ctx.db, ctx.user, n, { text: `Decidir si aplicamos: ${String(n.text || '').slice(0, 470)}`, projectId: n.projectId, assignee: owner()?.person, context }); toast('Quedó como decisión en tu fila'); onChange(); } catch (err) { console.error(err); toast('No se pudo guardar. Inténtalo otra vez.'); }
-          } }, 'A mi fila'),
-          appHref(n.projectId) ? goButton(appHref(n.projectId), 'Ver la app', { class: 'ghost' }) : null));
+            const context = { context: String(n.text || ''), sourceKind: 'sesion', sourceLabel: tx('Propuesta de un asistente{by} en la bitácora de {app}', { by: n.createdBy ? tx(' (cuenta de {who})', { who: authorName(n.createdBy) }) : '', app: taskAppName(ctx.projects, n.projectId) }), sourceDate: n.date || null };
+            try { await noteToTask(ctx.db, ctx.user, n, { text: tx('Decidir si aplicamos: {text}', { text: String(n.text || '').slice(0, 470) }), projectId: n.projectId, assignee: owner()?.person, context }); toast(tx('Quedó como decisión en tu fila')); onChange(); } catch (err) { console.error(err); toast(tx('No se pudo guardar. Inténtalo otra vez.')); }
+          } }, tx('A mi fila')),
+          appHref(n.projectId) ? goButton(appHref(n.projectId), tx('Ver la app'), { class: 'ghost' }) : null));
       return li;
     })),
-    proposals.length > shown.length ? el('a', { class: 'tn-link', href: '#/notas' }, `Ver las ${proposals.length}`) : null);
+    proposals.length > shown.length ? el('a', { class: 'tn-link', href: '#/notas' }, tx('Ver las {n}', { n: proposals.length })) : null);
 }
 
 function byAppSection(ctx, b) {
   if (!b.byApp.length) return null;
-  return el('section', { class: 'bf-section' }, el('h2', {}, 'Por app'),
+  return el('section', { class: 'bf-section' }, el('h2', {}, tx('Por app')),
     el('ul', { class: 'bf-apps' }, b.byApp.slice(0, 10).map((a) => el('li', {},
       el('a', { href: appHref(a.projectId) || '#/tareas', class: 'bf-app-row' },
         el('strong', {}, taskAppName(ctx.projects, a.projectId)),
@@ -215,15 +216,15 @@ function sinceLine(ctx, b) {
   const s = b.since;
   const apps = s.apps.slice(0, 3).map((id) => taskAppName(ctx.projects, id));
   const parts = [
-    s.notes && `${s.notes === 1 ? 'se anotó' : 'se anotaron'} ${plural(s.notes, 'novedad', 'novedades')}${apps.length ? ` en ${apps.join(', ')}${s.apps.length > 3 ? ' y otras' : ''}` : ''}`,
-    s.closed && `${s.closed === 1 ? 'se cerró' : 'se cerraron'} ${plural(s.closed, 'tarea', 'tareas')}`,
-    s.created && `${s.created === 1 ? 'llegó' : 'llegaron'} ${plural(s.created, 'tarea nueva', 'tareas nuevas')}`,
+    s.notes && txn(s.notes, 'se anotó {what}{where}', 'se anotaron {what}{where}', { what: plural(s.notes, 'novedad', 'novedades'), where: apps.length ? tx(' en {apps}{more}', { apps: apps.join(', '), more: s.apps.length > 3 ? tx(' y otras') : '' }) : '' }),
+    s.closed && txn(s.closed, 'se cerró {what}', 'se cerraron {what}', { what: plural(s.closed, 'tarea', 'tareas') }),
+    s.created && txn(s.created, 'llegó {what}', 'llegaron {what}', { what: plural(s.created, 'tarea nueva', 'tareas nuevas') }),
   ].filter(Boolean);
-  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} y ${parts.at(-1)}` : parts[0];
-  const others = b.others.map((o) => `${personLabel(o.person)} tiene ${plural(o.pending, 'pendiente', 'pendientes')}${o.oldest ? ` (la más vieja, de hace ${plural(o.oldest, 'día', 'días')})` : ''}`);
+  const joined = parts.length > 1 ? tx('{a} y {b}', { a: parts.slice(0, -1).join(', '), b: parts.at(-1) }) : parts[0];
+  const others = b.others.map((o) => tx('{who} tiene {n}{old}', { who: personLabel(o.person), n: plural(o.pending, 'pendiente', 'pendientes'), old: o.oldest ? tx(' (la más vieja, de hace {d})', { d: plural(o.oldest, 'día', 'días') }) : '' }));
   if (!parts.length && !others.length) return null;
-  return el('section', { class: 'bf-section bf-since' }, el('h2', {}, 'Desde ayer'),
-    parts.length ? el('p', {}, `En las últimas 24 horas ${joined}.`) : el('p', { class: 'muted' }, 'Nada nuevo en las últimas 24 horas.'),
+  return el('section', { class: 'bf-section bf-since' }, el('h2', {}, tx('Desde ayer')),
+    parts.length ? el('p', {}, tx('En las últimas 24 horas {what}.', { what: joined })) : el('p', { class: 'muted' }, tx('Nada nuevo en las últimas 24 horas.')),
     others.length ? el('p', { class: 'muted' }, `${others.join('. ')}.`) : null);
 }
 
@@ -240,39 +241,39 @@ export function briefBlock(ctx, { compact = false } = {}) {
     const b = brief({ tasks: data.tasks, notes: data.notes, person: myAssignee(ctx.user.email), email: ctx.user.email, top: compact ? 3 : 5, decides: isOwner(ctx.user.email) });
     const onChange = () => { paint().catch((err) => console.error(err)); };
     const error = data.failed.length ? loadNotice(data.failed, onChange) : null;
-    if (data.failed.includes('las tareas')) { fill(root, el('h2', { class: 'bf-h', id: 'bf-title' }, 'Resumen ejecutivo'), error); return; }
+    if (data.failed.includes(tx('las tareas'))) { fill(root, el('h2', { class: 'bf-h', id: 'bf-title' }, tx('Resumen ejecutivo')), error); return; }
     const batchTotal = b.batches.reduce((n, x) => n + x.tasks.length, 0);
     const minutes = Math.max(2, Math.round((b.queue.length * 45 + batchTotal * 5) / 60));
     fill(root,
       el('div', { class: 'bf-hero' },
-        el('p', { class: 'eyebrow' }, compact ? 'Resumen ejecutivo' : 'Lo que necesita tu criterio'),
+        el('p', { class: 'eyebrow' }, compact ? tx('Resumen ejecutivo') : tx('Lo que necesita tu criterio')),
         el('h2', { class: 'bf-h', id: 'bf-title' }, b.headline),
         heroStats(b),
         b.queue.length || batchTotal ? el('div', { class: 'bf-cta' },
-          el('button', { type: 'button', class: 'bf-start', onclick: () => { location.hash = '#/decidir'; } }, icon('bolt'), `Empezar a decidir · unos ${minutes} min`),
-          compact ? el('a', { class: 'tn-link', href: '#/resumen' }, 'Ver el resumen completo') : null) : null),
+          el('button', { type: 'button', class: 'bf-start', onclick: () => { location.hash = '#/decidir'; } }, icon('bolt'), tx('Empezar a decidir · unos {n} min', { n: minutes })),
+          compact ? el('a', { class: 'tn-link', href: '#/resumen' }, tx('Ver el resumen completo')) : null) : null),
       error,
       b.next.length ? el('section', { class: 'bf-section' },
-        el('h2', {}, compact ? 'Tus siguientes decisiones' : `Tus siguientes ${plural(b.next.length, 'decisión', 'decisiones')}`),
+        el('h2', {}, compact ? tx('Tus siguientes decisiones') : tx('Tus siguientes {d}', { d: plural(b.next.length, 'decisión', 'decisiones') })),
         el('div', { class: 'bf-cards' }, b.next.map((t, i) => decisionCard(ctx, data, t, i, onChange))),
-        b.decisionQueue.length > b.next.length ? el('a', { class: 'tn-link', href: '#/decidir?tipo=decisiones' }, `y ${plural(b.decisionQueue.length - b.next.length, 'decisión más', 'decisiones más')}`) : null)
-        : !b.stats.pending ? emptyState('check', 'Nada te espera', 'Todo lo tuyo está al día. Disfrútalo.') : null,
+        b.decisionQueue.length > b.next.length ? el('a', { class: 'tn-link', href: '#/decidir?tipo=decisiones' }, tx('y {d}', { d: plural(b.decisionQueue.length - b.next.length, 'decisión más', 'decisiones más') })) : null)
+        : !b.stats.pending ? emptyState('check', tx('Nada te espera'), tx('Todo lo tuyo está al día. Disfrútalo.')) : null,
       b.byAct.length ? byActSection(b, compact) : null,
-      b.batches.length ? el('section', { class: 'bf-section' }, el('h2', {}, 'Se cierran en lote'),
+      b.batches.length ? el('section', { class: 'bf-section' }, el('h2', {}, tx('Se cierran en lote')),
         el('div', { class: 'bf-batches' }, b.batches.map((x) => batchCard(ctx, x, onChange)))) : null,
       !compact && b.stale.length ? staleCard(ctx, b.stale, onChange) : null,
-      compact && b.stale.length ? el('p', { class: 'muted' }, `${plural(b.stale.length, 'pendiente lleva', 'pendientes llevan')} más de ${STALE_DAYS} días sin moverse. `, el('a', { href: '#/resumen' }, '¿Siguen vigentes?')) : null,
+      compact && b.stale.length ? el('p', { class: 'muted' }, tx('{a} más de {d} días sin moverse. ', { a: plural(b.stale.length, 'pendiente lleva', 'pendientes llevan'), d: STALE_DAYS }), el('a', { href: '#/resumen' }, tx('¿Siguen vigentes?'))) : null,
       b.proposals.length ? proposalsSection(ctx, b.proposals, compact, onChange) : null,
       b.bugs.open ? el('p', { class: `bf-bugs${b.bugs.blocking ? ' is-warn' : ''}` }, icon('alert'),
-        `${plural(b.bugs.open, 'fallo abierto', 'fallos abiertos')}${b.bugs.blocking ? `, ${b.bugs.blocking} bloquea${b.bugs.blocking === 1 ? '' : 'n'}` : ''}. `,
-        el('a', { href: '#/control/fallos' }, 'Ver los fallos')) : null,
+        `${plural(b.bugs.open, 'fallo abierto', 'fallos abiertos')}${b.bugs.blocking ? txn(b.bugs.blocking, ', {n} bloquea', ', {n} bloquean') : ''}. `,
+        el('a', { href: '#/control/fallos' }, tx('Ver los fallos'))) : null,
       compact ? null : byAppSection(ctx, b),
       sinceLine(ctx, b));
     if (first) { first = false; rise(root.querySelectorAll('.bf-card, .bf-batch, .bf-stat')); }
   }
   paint().catch((err) => {
     console.error(err);
-    fill(root, el('h2', { class: 'bf-h', id: 'bf-title' }, 'Resumen ejecutivo'), loadNotice(['el resumen'], () => paint()));
+    fill(root, el('h2', { class: 'bf-h', id: 'bf-title' }, tx('Resumen ejecutivo')), loadNotice([tx('el resumen')], () => paint()));
   });
   return root;
 }
@@ -280,7 +281,7 @@ export function briefBlock(ctx, { compact = false } = {}) {
 /** #/resumen */
 export function renderBrief(view, ctx) {
   v2View(view, 'v2-page', 'brief-page');
-  const longDate = new Date().toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
-  fill(view, pageHead('Resumen ejecutivo', `${longDate.charAt(0).toUpperCase()}${longDate.slice(1)} · ${authorName(ctx.user.email)}`), briefBlock(ctx));
+  const longDate = new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ });
+  fill(view, pageHead(tx('Resumen ejecutivo'), `${longDate.charAt(0).toUpperCase()}${longDate.slice(1)} · ${authorName(ctx.user.email)}`), briefBlock(ctx));
   enterView(view, { key: 'resumen', selector: '.bf-hero, .bf-section', max: 6 });
 }

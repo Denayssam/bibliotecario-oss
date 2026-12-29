@@ -2,8 +2,27 @@
 import { icon } from './icons.js';
 import { linkParts } from './link-rules.js';
 import { CONFIG } from './config.js';
+import { tx, speechLocale, lang, hasEn } from './i18n.js';
 
 export const $ = (id) => document.getElementById(id);
+
+/**
+ * English mode: the fixed texts of an HTML page (index.html, conectar.html) go through the dictionary: text nodes and the
+ * placeholder, aria-label and title attributes, plus <html lang>. Spanish mode: nothing to do (the page already says it).
+ */
+export function translateStatic(root = document) {
+  if (lang() !== 'en') return;
+  document.documentElement.lang = 'en';
+  if (document.title) document.title = tx(document.title);
+  const walker = document.createTreeWalker(root.body || root, 4); // 4 = NodeFilter.SHOW_TEXT
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const s = n.nodeValue.trim();
+    if (s && hasEn(s)) n.nodeValue = n.nodeValue.replace(s, tx(s));
+  }
+  for (const node of (root.body || root).querySelectorAll('[placeholder], [aria-label], [title]')) {
+    for (const a of ['placeholder', 'aria-label', 'title']) if (node.hasAttribute(a) && hasEn(node.getAttribute(a))) node.setAttribute(a, tx(node.getAttribute(a)));
+  }
+}
 
 // The site's CSP (style-src 'self') drops `style` attributes; CSSOM is allowed, so a `style` key goes through it.
 const setAttr = (node, k, v) => { if (k === 'style') node.style.cssText = v; else node.setAttribute(k, v); };
@@ -48,7 +67,7 @@ export function kv(pairs) {
 /** A button that opens a page of this web. (An <a> with a <button> inside is not valid: two Tab stops and a confusing name for screen readers.) */
 export const goButton = (href, label, attrs = {}) => el('button', { type: 'button', ...attrs, onclick: () => { location.hash = href; } }, label);
 export const tag = (text, kind = '') => el('span', { class: `tag ${kind}` }, text);
-export const statusTag = (status) => tag(status === 'Archived' ? 'Archivado' : status, `status-${status}`);
+export const statusTag = (status) => tag(status === 'Archived' ? tx('Archivado') : status, `status-${status}`);
 
 /** Small caption that says where a value came from and when. */
 export function sourceTag(prov) {
@@ -85,10 +104,10 @@ export const studyHref = (s) => s.url || (s.source === 'Bóveda' && s.path ? vau
  */
 export function sourceLine({ label, path = null, url = null, date = null, unverified = false, prefix = 'Fuente' }) {
   const href = url || (path ? vaultUrl(path) : null);
-  return el('p', { class: 'source' }, `${prefix}: `,
+  return el('p', { class: 'source' }, `${tx(prefix)}: `,
     href ? el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, label) : label,
     date ? ` · ${date}` : '',
-    unverified ? ' ' : '', unverified ? tag('no verificado', 'type-pendiente') : '');
+    unverified ? ' ' : '', unverified ? tag(tx('no verificado'), 'type-pendiente') : '');
 }
 
 export function panel(title, prov, ...body) {
@@ -148,18 +167,18 @@ export function deleteWithUndo({ node, message, commit }) {
   const finish = async () => {
     if (settled) return;
     settled = true; pendingDeletes.delete(finish);
-    try { await commit(); } catch (err) { show(); toast(`No se pudo borrar (${err?.code || 'error'})`); }
+    try { await commit(); } catch (err) { show(); toast(tx('No se pudo borrar ({code})', { code: err?.code || 'error' })); }
   };
   if (!listening) { listening = true; window.addEventListener('pagehide', flushDeletes); window.addEventListener('hashchange', flushDeletes); }
   pendingDeletes.add(finish);
   hide();
-  toast(message, { ms: UNDO_MS, onClose: finish, action: { label: 'Deshacer', run: () => { settled = true; pendingDeletes.delete(finish); show(); } } });
+  toast(message, { ms: UNDO_MS, onClose: finish, action: { label: tx('Deshacer'), run: () => { settled = true; pendingDeletes.delete(finish); show(); } } });
 }
 
 /** Placeholder with the shape of what is loading (lines or blocks), instead of "Cargando…". */
 export function skeleton({ lines = 3, blocks = 0 } = {}) {
   const widths = ['', 'mid', 'short'];
-  return el('div', { class: 'skeleton', 'aria-busy': 'true', 'aria-label': 'Cargando' },
+  return el('div', { class: 'skeleton', 'aria-busy': 'true', 'aria-label': tx('Cargando') },
     Array.from({ length: blocks }, () => el('div', { class: 'skeleton-block' })),
     Array.from({ length: lines }, (_, n) => el('div', { class: `skeleton-line ${widths[n % 3]}` })));
 }
@@ -204,7 +223,7 @@ function moveTip(e) {
 
 /** Internal and archived projects have no tier ("n/a" in the sources). */
 export const hasTier = (p) => p.tier && p.tier !== 'n/a';
-export const tierLabel = (p) => (hasTier(p) ? `Tier ${p.tier}` : 'Interno');
+export const tierLabel = (p) => (hasTier(p) ? `Tier ${p.tier}` : tx('Interno'));
 
 /**
  * Voice dictation with the browser's own speech recognition (free; Chrome and Safari).
@@ -215,7 +234,7 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let activeRecognition = null;
 export function withMic(field) {
   if (!Recognition) return field;
-  const btn = el('button', { type: 'button', class: 'mic', 'aria-label': 'Dictar por voz', title: 'Dictar por voz' }, icon('mic'));
+  const btn = el('button', { type: 'button', class: 'mic', 'aria-label': tx('Dictar por voz'), title: tx('Dictar por voz') }, icon('mic'));
   let rec = null;
   const stop = () => { rec?.stop(); };
   btn.addEventListener('click', () => {
@@ -223,7 +242,7 @@ export function withMic(field) {
     activeRecognition?.stop();
     rec = new Recognition();
     activeRecognition = rec;
-    rec.lang = 'es-MX';
+    rec.lang = speechLocale();
     rec.continuous = true;
     rec.interimResults = false;
     rec.addEventListener('result', (e) => {
@@ -237,14 +256,14 @@ export function withMic(field) {
     });
     rec.addEventListener('end', () => {
       if (activeRecognition === rec) activeRecognition = null;
-      rec = null; btn.classList.remove('on'); btn.replaceChildren(icon('mic')); btn.setAttribute('aria-label', 'Dictar por voz');
+      rec = null; btn.classList.remove('on'); btn.replaceChildren(icon('mic')); btn.setAttribute('aria-label', tx('Dictar por voz'));
     });
     rec.addEventListener('error', (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') btn.title = 'Permite el micrófono en el navegador para dictar.';
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') btn.title = tx('Permite el micrófono en el navegador para dictar.');
     });
     try {
       rec.start();
-      btn.classList.add('on'); btn.replaceChildren(icon('stop')); btn.setAttribute('aria-label', 'Parar dictado');
+      btn.classList.add('on'); btn.replaceChildren(icon('stop')); btn.setAttribute('aria-label', tx('Parar dictado'));
       field.focus();
     } catch { rec = null; }
   });
@@ -266,7 +285,7 @@ export async function copy(text, btn) {
   try { await navigator.clipboard.writeText(text); } catch {
     const ta = el('textarea', {}); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove();
   }
-  btn.lastChild.textContent = 'Copiado ✓';
+  btn.lastChild.textContent = tx('Copiado ✓');
   setTimeout(() => { btn.lastChild.textContent = label; }, 1800);
 }
 

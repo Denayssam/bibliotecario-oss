@@ -6,6 +6,7 @@ import { doc, getDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com
 import { el, pageHead, fill, goButton } from './ui.js';
 import { photoPicker, photoStrip, uploadPhotos, MAX_PHOTOS } from './photos.js';
 import { v2View, enterView } from './home-v2.js';
+import { tx } from './i18n.js';
 
 export async function renderNotePhoto(view, ctx, noteId) {
   const { db, user } = ctx;
@@ -13,34 +14,34 @@ export async function renderNotePhoto(view, ctx, noteId) {
   const ref = doc(db, 'notes', noteId);
   const snap = await getDoc(ref).catch(() => null);
   if (!snap?.exists()) {
-    fill(view, pageHead('Subir foto'), el('p', { class: 'notice' }, 'No encuentro esa nota. ', el('a', { href: '#/notas' }, 'Ir a Notas')));
+    fill(view, pageHead(tx('Subir foto')), el('p', { class: 'notice' }, tx('No encuentro esa nota. '), el('a', { href: '#/notas' }, tx('Ir a Notas'))));
     return;
   }
   const note = snap.data();
   const have = note.photos || [];
   const room = MAX_PHOTOS - have.length;
   const msg = el('p', { class: 'notice', role: 'status' });
-  const head = pageHead('Subir foto', 'Adjunta una captura a la nota.');
+  const head = pageHead(tx('Subir foto'), tx('Adjunta una captura a la nota.'));
   const summary = el('section', { class: 'panel' }, el('p', { class: 'note-text' }, note.text), photoStrip(db, have) || '');
   if (room <= 0) {
-    fill(view, head, summary, el('p', { class: 'notice' }, `Esta nota ya tiene ${MAX_PHOTOS} fotos (el máximo).`));
+    fill(view, head, summary, el('p', { class: 'notice' }, tx('Esta nota ya tiene {n} fotos (el máximo).', { n: MAX_PHOTOS })));
     return;
   }
   const form = el('form', { class: 'note-form' });
   const picker = photoPicker(form);
-  const save = el('button', { type: 'submit' }, 'Guardar foto');
-  form.append(picker.node, el('div', { class: 'row' }, save, goButton('#/notas', 'Listo', { class: 'ghost' })), msg);
+  const save = el('button', { type: 'submit' }, tx('Guardar foto'));
+  form.append(picker.node, el('div', { class: 'row' }, save, goButton('#/notas', tx('Listo'), { class: 'ghost' })), msg);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const photos = picker.getPhotos().slice(0, room);
-    if (!photos.length) { msg.textContent = 'Elige o pega una imagen primero.'; return; }
+    if (!photos.length) { msg.textContent = tx('Elige o pega una imagen primero.'); return; }
     save.disabled = true;
     try {
       const ids = await uploadPhotos(db, user, photos);
       await updateDoc(ref, { photos: [...have, ...ids], updatedBy: user.email, updatedAt: serverTimestamp() });
       await renderNotePhoto(view, ctx, noteId);
     } catch (err) {
-      msg.textContent = `No se pudo guardar (${err.code || friendlyError(err) || 'error'}).`;
+      msg.textContent = tx('No se pudo guardar ({why}).', { why: err.code || friendlyError(err) || 'error' });
       save.disabled = false;
     }
   });

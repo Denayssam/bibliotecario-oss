@@ -3,10 +3,13 @@
 // agentes de la misma persona, que comparten conexión.
 import { nameOf } from '../../public/people-rules.js';
 import { TZ } from '../../public/dates.js';
+import { tx, lang } from '../../public/i18n.js';
 
 export const CLAIM_MIN = 120;
 const iso = (ms) => new Date(ms).toISOString();
-const hour = (at) => new Date(at).toLocaleTimeString('es-GT', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
+const hour = (at) => (lang() === 'en'
+  ? new Date(at).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' })
+  : new Date(at).toLocaleTimeString('es-GT', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }));
 
 /** { ok, code, until }, o { ok: false, claim } si otro la tiene. `code` = la clave de quien ya la tenía (renueva); `force` = quitársela. */
 export async function takeClaim(env, { item, email, agent, code = '', force = false }, now = Date.now()) {
@@ -37,7 +40,7 @@ export async function releaseClaim(env, item, code = null) {
   } catch (err) { console.log('[bibliotecario-ai]', 'claims_error', err.message); return false; }
 }
 
-export const claimText = (c) => (c ? `la trabaja ${c.agent} (de ${nameOf(c.person)}) hasta las ${hour(c.until)}` : '');
+export const claimText = (c) => (c ? tx('la trabaja {agent} (de {who}) hasta las {time}', { agent: c.agent, who: nameOf(c.person), time: hour(c.until) }) : '');
 
 export const claimRoutes = {
   '/claims': async (env, body) => ({ text: claimText((await liveClaims(env)).get(`tarea:${body.id}`)) }),

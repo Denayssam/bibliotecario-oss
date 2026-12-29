@@ -112,7 +112,8 @@ test('the whole app boots from index.html in core mode and routes to Resumen and
   FAKE.data = DATA(); FAKE.fail.clear();
   FAKE.user = { ...user, email: OWNER };
   fakeWorker(() => ({}));
-  await import('../../public/app.js');
+  await import('../../public/boot.js'); // what index.html loads: Spanish skips the English dictionary
+  assert.equal((await import('../../public/i18n.js')).hasEn('Resumen'), false, 'Spanish never loads i18n-en.js');
   const until = async (fn, what) => { for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 20)); } assert.fail(`no llegó: ${what}`); };
   const $ = (id) => dom.window.document.getElementById(id);
   await until(() => !$('view-app').hidden, 'la app');
