@@ -22,7 +22,7 @@ Before you start: a Google account, a Cloudflare account, Node 22 or newer, and 
 
 **With the button** (README): it forks the repo into your GitHub, creates the Worker `bibliotecario`, a KV namespace (`USAGE`) and a
 D1 database (`bibliotecario`), and deploys. When it asks for the variables, use your Firebase project id and
-`https://<project-id>.web.app` (or your own domain). At the end you get the Worker address, like
+`https://<project-id>.web.app` (or your own domain), and leave `DOOR_WRITES` as `off` (section 4). At the end you get the Worker address, like
 `https://bibliotecario.<your-account>.workers.dev`.
 
 The button link is `https://deploy.workers.cloudflare.com/?url=<repo url>`: put your fork's URL there in the README.
@@ -50,6 +50,8 @@ npm run setup -- --project <project-id> --worker https://bibliotecario.<your-acc
 - It writes `public/config.js`, `wrangler.toml` (the two vars), `firebase.json` (its Content-Security-Policy allows your Worker)
   and `.firebaserc`. Commit them; none holds a secret.
 - `--deploy` publishes the Firestore rules and the web. `--owner` adds you as the first owner, with your Firebase CLI login.
+- `--writes on|off` decides whether AI agents may write through the MCP door (section 4). Without it, what `wrangler.toml` says stays:
+  `off` in a new install. `--backup r2|local` turns the Worker's R2 backup on or off (section 5).
 - If the Worker was deployed before you had these values, deploy it again (`npx wrangler@4 deploy`), or set `FIREBASE_PROJECT_ID`
   and `WEB_ORIGIN` in the Cloudflare dashboard (Workers → bibliotecario → Settings → Variables).
 
@@ -62,13 +64,34 @@ domain to Authentication → Settings → Authorized domains. Google sign-in the
 installed iPhone app); add `https://<your-domain>/__/auth/handler` to the authorized redirect URIs of the "Web client" in Google
 Cloud console → APIs & Services → Credentials.
 
-## 4. Connect Claude
+## 4. Connect your agents
 
 Claude → **Settings → Connectors → Add custom connector** → `https://<your-worker>/mcp`. It opens your web's `/conectar` page: sign
 in with your team account and approve. Each person connects their own Claude; the owner sees every connection in **Equipo** and can
 cut any of them. A connection can be read-only.
 
+Claude Code: `claude mcp add --transport http bibliotecario https://<your-worker>/mcp`, then `/mcp` to sign in. Other clients and
+what is tested: README, "Agents".
+
+**Writes through the door.** The Worker var `DOOR_WRITES` decides it, and it ships as `"off"`: agents can read apps, tasks and bugs,
+and every write tool (`report_bug`, `add_note`, `comment_bug`, `reply_task`, `create_task`, `close_task`, `take_task`,
+`set_bug_status`) is not published and answers that the door is read-only. To turn writes on:
+
+```
+npm run setup -- --writes on
+npx wrangler@4 deploy
+```
+
+Change it in `wrangler.toml` (setup does that), not only in the Cloudflare dashboard: the next `wrangler deploy` puts back what
+`wrangler.toml` says. With writes on, the Firestore rules still check every write with the person's own session, as they do for the
+web.
+
 ## 5. Backups
+
+Two ways, and you can use both: **local** (your computer, the default) or **Cloudflare R2** (the Worker, every day). Both write the
+same file, so the same restore works for either.
+
+### Local
 
 From your computer, with your Firebase CLI login and `npx wrangler@4 login`:
 
@@ -82,8 +105,52 @@ Each backup is loaded into an empty database before it is kept: if it could not 
 `BIBLIOTECARIO_BACKUP_COPY=/path/on/another/disk` to keep a second copy. Run `npm run backup` from a scheduled task (cron, Task
 Scheduler or launchd) once a day.
 
-**Next step (not built yet): R2.** A Worker cron that writes the same backup to a Cloudflare R2 bucket, so it does not depend on a
-computer being on. Contributions welcome.
+### Cloudflare R2
+
+The Worker saves `members`, `projects`, `tasks` and `notes` (with their comments) every day at 09:17 UTC, gzipped, under
+`firestore/` in a bucket, and keeps the last 30. It reads the file back before keeping it and never keeps an empty one. Bug photos
+and the D1 tables (connections, task turns, counters) stay in the local backup only.
+
+What to know first:
+
+- **R2 must be enabled on your Cloudflare account** (dashboard → R2 → Overview). Cloudflare asks for a payment method before it
+  enables R2, even if you stay inside the free tier (10 GB of storage a month). A small team's backups are far below that, but it
+  is your account and your card: check Cloudflare's R2 pricing page.
+- **The backup needs to read Firestore without a person**, so it uses a Google service account. Make one that can only read:
+  Google Cloud console → your Firebase project → IAM & Admin → Service accounts → Create, role **Cloud Datastore Viewer**, then
+  Keys → Add key → JSON. Some organizations block keys; then use the local backup.
+- **Encryption:** R2 encrypts every object at rest (AES-256). The backup adds no key of its own, so whoever can read the bucket can
+  read the backup: keep the bucket private (the default) and your Cloudflare account to the people who own the data.
+- On the Workers free plan a run has little CPU time (10 ms, with some slack). That is fine for a small board; if the cron log shows
+  "Exceeded CPU limit", use the local backup or the Workers paid plan.
+
+Turn it on:
+
+```
+npm run setup -- --backup r2                      # uncomments the bucket and the cron in wrangler.toml
+npx wrangler@4 r2 bucket create bibliotecario-backups
+npx wrangler@4 secret put FIREBASE_SERVICE_ACCOUNT  # paste the whole JSON key file when it asks
+npx wrangler@4 deploy
+```
+
+(If your fork already had the R2 lines uncommented when you pressed "Deploy to Cloudflare", the button creates the bucket for you.)
+Without the bucket or the secret the cron does nothing. Each run shows in Cloudflare → Workers → bibliotecario → Logs
+(`backup_ok`, `backup_skipped` or the error). `npm run setup -- --backup local` turns it off; the files already in R2 stay there.
+
+Delete the JSON key file from your computer once the secret is set: the secret is the only copy the Worker needs.
+
+### Restore
+
+From a local backup, or from R2 after downloading the file (find its name in the dashboard: R2 → bibliotecario-backups →
+`firestore/`, the newest is last):
+
+```
+npx wrangler@4 r2 object get bibliotecario-backups/firestore/<file>.json.gz --file backup.json.gz --remote
+npm run restore -- backup.json.gz            # lists what is missing today, writes nothing
+npm run restore -- backup.json.gz --write    # re-creates only what is missing; never overwrites or deletes
+```
+
+`--only tasks,notes` limits it to some collections. The restore runs from your computer with your Firebase CLI login.
 
 ## Local development
 

@@ -16,10 +16,12 @@ async function sha256(text) {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function rpc(email, body) {
+const WRITE_TOOLS = ['report_bug', 'add_note', 'comment_bug', 'reply_task', 'create_task', 'close_task', 'take_task', 'set_bug_status'];
+
+async function rpc(email, body, { writes = 'on', read = false } = {}) {
   const token = 'at_test';
-  const kv = new Map([[`at:${await sha256(token)}`, JSON.stringify({ email, rt: 'rthash' })], ['rt:rthash', JSON.stringify({ email })]]);
-  const env = { USAGE: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v) } };
+  const kv = new Map([[`at:${await sha256(token)}`, JSON.stringify({ email, rt: 'rthash' })], ['rt:rthash', JSON.stringify({ email, read })]]);
+  const env = { USAGE: { get: async (k) => kv.get(k) ?? null, put: async (k, v) => kv.set(k, v) }, DOOR_WRITES: writes };
   const req = new Request('https://door.test/mcp', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const res = await handleDoor(req, env, '/mcp', () => ({}));
   assert.equal(res.status, 200);
@@ -31,6 +33,32 @@ test('the door publishes the core tools, and set_bug_status only to the owner', 
   const names = async (email) => (await rpc(email, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools.map((t) => t.name).sort();
   assert.deepEqual(await names(OWNER), [...CORE_TOOLS].sort());
   assert.deepEqual(await names(MEMBER), CORE_TOOLS.filter((n) => n !== 'set_bug_status').sort());
+});
+
+test('writes are off unless DOOR_WRITES is "on": only the read tools are published, and a write call refuses and says how', async () => {
+  const READ_TOOLS = CORE_TOOLS.filter((n) => !WRITE_TOOLS.includes(n)).sort();
+  for (const writes of [null, 'off', 'true']) {
+    const listed = (await rpc(OWNER, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { writes })).result.tools.map((t) => t.name).sort();
+    assert.deepEqual(listed, READ_TOOLS, String(writes));
+    for (const name of WRITE_TOOLS) {
+      const out = (await rpc(OWNER, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: {} } }, { writes })).result;
+      assert.equal(out.isError, true, name);
+      assert.match(out.content[0].text, /solo lectura/);
+      assert.match(out.content[0].text, /DOOR_WRITES = "on"/);
+    }
+  }
+  const told = (await rpc(OWNER, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, { writes: 'off' })).result.instructions;
+  assert.match(told, /SOLO LECTURA/);
+  const on = (await rpc(OWNER, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, { writes: 'on' })).result.instructions;
+  assert.doesNotMatch(on, /SOLO LECTURA/);
+});
+
+test('with writes on, a read-only connection still writes nothing', async () => {
+  const listed = (await rpc(OWNER, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { writes: 'on', read: true })).result.tools.map((t) => t.name);
+  assert.ok(listed.every((n) => !WRITE_TOOLS.includes(n)), listed.join());
+  const out = (await rpc(OWNER, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_note', arguments: {} } }, { writes: 'on', read: true })).result;
+  assert.equal(out.isError, true);
+  assert.match(out.content[0].text, /Solo lectura/);
 });
 
 test('initialize gives the team its own instructions, with its names', async () => {
@@ -94,4 +122,59 @@ test('the connector metadata is public and points at this Worker', async () => {
   const res = await worker.fetch(new Request('https://api.test/.well-known/oauth-authorization-server'), ENV());
   assert.equal(res.status, 200);
   assert.equal((await res.json()).token_endpoint, 'https://api.test/oauth/token');
+});
+
+test('the connector may register Claude, VS Code and loopback redirects, nothing else', async () => {
+  const reg = async (uris) => (await worker.fetch(new Request('https://api.test/oauth/register', { method: 'POST', body: JSON.stringify({ client_name: 'x', redirect_uris: uris }) }), ENV())).status < 300;
+  assert.equal(await reg(['https://claude.ai/api/mcp/auth_callback']), true);
+  assert.equal(await reg(['http://127.0.0.1:33418/', 'https://vscode.dev/redirect']), true);
+  assert.equal(await reg(['http://127.0.0.1:4567/callback']), true);
+  assert.equal(await reg(['http://localhost:8787/callback']), true);
+  assert.equal(await reg(['cursor://anysphere.cursor-mcp/oauth/callback']), false);
+  assert.equal(await reg(['https://attacker.test/cb']), false);
+});
+
+test('setup leaves the door read-only unless --writes on, and a new run without the flag keeps what is there', async () => {
+  const { checkValues, render } = await import('../../tools/setup.mjs');
+  const fs = await import('node:fs');
+  const current = { config: "appHost: '', api: '', timeZone: 'UTC'", wrangler: fs.readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8'), firebase: fs.readFileSync(new URL('../../firebase.json', import.meta.url), 'utf8') };
+  const base = { project: 'demo-project', worker: 'https://bibliotecario.demo.workers.dev', tz: 'UTC' };
+  const door = (w) => w.match(/^DOOR_WRITES = "(.*)"$/m)?.[1];
+  assert.equal(door(current.wrangler), 'off', 'the template ships read-only');
+  assert.equal(door(render(checkValues(base), current).wrangler), 'off');
+  const on = render(checkValues({ ...base, writes: 'on' }), current).wrangler;
+  assert.equal(door(on), 'on');
+  assert.equal(door(render(checkValues(base), { ...current, wrangler: on }).wrangler), 'on', 'no flag: the value stays');
+  assert.equal(door(render(checkValues({ ...base, writes: 'OFF' }), { ...current, wrangler: on }).wrangler), 'off');
+  const old = current.wrangler.replace(/^DOOR_WRITES = .*\n/m, '');
+  assert.equal(door(render(checkValues(base), { ...current, wrangler: old }).wrangler), 'off', 'an older wrangler.toml gets the line, read-only');
+  assert.throws(() => checkValues({ ...base, writes: 'yes' }), /on u off/);
+});
+
+test('setup --backup r2 turns on the R2 bucket and the cron, --backup local turns them off, and the toml stays valid around them', async () => {
+  const { checkValues, render, toggleBackup } = await import('../../tools/setup.mjs');
+  const fs = await import('node:fs');
+  const wrangler = fs.readFileSync(new URL('../../wrangler.toml', import.meta.url), 'utf8');
+  const current = { config: "appHost: '', api: '', timeZone: 'UTC'", wrangler, firebase: fs.readFileSync(new URL('../../firebase.json', import.meta.url), 'utf8') };
+  const base = { project: 'demo-project', worker: 'https://bibliotecario.demo.workers.dev', tz: 'UTC' };
+  assert.doesNotMatch(wrangler, /^\[\[r2_buckets\]\]/m, 'R2 is off in a new install');
+  assert.doesNotMatch(wrangler, /^\[triggers\]/m);
+  const r2 = render(checkValues({ ...base, backup: 'r2' }), current).wrangler;
+  assert.match(r2, /^\[\[r2_buckets\]\]\nbinding = "BACKUPS"\nbucket_name = "bibliotecario-backups"$/m);
+  assert.match(r2, /^\[triggers\]\ncrons = \["17 9 \* \* \*"\]$/m);
+  assert.match(r2, /^DOOR_WRITES = "off"$/m, 'the rest stays');
+  assert.equal(render(checkValues(base), { ...current, wrangler: r2 }).wrangler, r2, 'no flag: no change');
+  assert.equal(render(checkValues({ ...base, backup: 'local' }), { ...current, wrangler: r2 }).wrangler, render(checkValues(base), current).wrangler);
+  assert.equal(toggleBackup(toggleBackup(wrangler, true), false), wrangler);
+  assert.throws(() => checkValues({ ...base, backup: 's3' }), /r2/);
+  assert.throws(() => toggleBackup('name = "x"\n', true), /backup-r2/);
+});
+
+test('the Worker runs the R2 backup on its cron only with the bucket and the secret', async () => {
+  const logs = [];
+  const log = console.log;
+  console.log = (...a) => logs.push(a.join(' '));
+  try { await worker.scheduled({ cron: '17 9 * * *' }, ENV(), { waitUntil: () => {} }); } finally { console.log = log; }
+  assert.ok(logs.some((l) => /backup_skipped/.test(l)), logs.join('\n'));
+  await assert.rejects(worker.scheduled({}, { ...ENV(), BACKUPS: {}, FIREBASE_SERVICE_ACCOUNT: 'no es json' }, {}), /JSON/);
 });

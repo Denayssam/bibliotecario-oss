@@ -2,6 +2,33 @@
 // an optional GitHub repo (the Apps screen, public/space.js). mcp.js uses them there instead of the full ones; here they are pure
 // so worker/test/door-core.test.mjs can check them in this repo too.
 
+/**
+ * Writes through the door are off unless the Worker var DOOR_WRITES is "on" (wrangler.toml ships "off"): a new install can let an
+ * assistant read the board before anyone decides it may write. Firestore rules still gate every write when they are on.
+ */
+export const writesOn = (env) => String(env?.DOOR_WRITES ?? '').trim().toLowerCase() === 'on';
+/** A tool that changes something: every tool not marked read-only (the same test as a read-only connection). */
+export const isWriteTool = (tool) => !(tool.annotations?.readOnlyHint === true || tool.reads === true);
+/** What a write tool answers while writes are off. */
+export const WRITES_OFF = 'La puerta de Bibliotecario está en solo lectura: puede consultar, no escribir. Para permitir escrituras, quien instaló Bibliotecario pone DOOR_WRITES = "on" en wrangler.toml (o con npm run setup -- --writes on) y vuelve a desplegar el Worker. Las reglas de Firestore siguen decidiendo cada escritura.';
+/** Told to the assistant on connecting while writes are off, so it does not promise to report or create anything. */
+export const READ_ONLY_NOTE = `
+
+SOLO LECTURA: en esta instalación la puerta no escribe (DOOR_WRITES no está en "on"). Puedes consultar apps, tareas y fallos, pero no reportar, comentar, crear ni cerrar nada. Si algo debería anotarse, díselo a la persona con el texto listo para que lo anote ella en la web.`;
+/**
+ * Where the connector's sign-in may send the code back: Claude (claude.ai, claude.com), VS Code's documented web redirect
+ * (https://vscode.dev/redirect) and the loopback that Claude Code, Codex, Cursor and VS Code use (http://localhost or 127.0.0.1, any
+ * port). Custom schemes (cursor://…) are not accepted. PKCE still protects every one of them.
+ */
+export function coreRedirectAllowed(uri) {
+  try {
+    const u = new URL(uri);
+    if (u.hash || u.username || u.password) return false;
+    if (u.protocol === 'https:') return ['claude.ai', 'claude.com'].includes(u.hostname) || (u.hostname === 'vscode.dev' && u.pathname === '/redirect' && !u.port);
+    return u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname);
+  } catch { return false; }
+}
+
 export const CORE_INSTRUCTIONS = `Eres el asistente de IA (Claude, ChatGPT, Gemini, Codex u otro) de una persona del equipo ({equipo}) y este conector es la puerta a Bibliotecario: las apps del equipo, sus tareas y sus fallos. Sirve para que lo que falla o falta en una app llegue a {dueño}, que si no nunca se entera.
 
 Antes de responder sobre una app, llama a get_app: trae sus tareas pendientes, sus fallos abiertos y sus notas recientes. Cada dato viene marcado [dicho] o [registro] con su fecha: no presentes un [dicho] como comprobado. Si algo no está ahí, dilo; no lo inventes.

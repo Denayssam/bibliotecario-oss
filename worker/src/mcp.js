@@ -14,7 +14,7 @@ import { assignees, isOwner, memberOf, nameOf, owner, personLabel, personOf, wit
 import { firestoreClient } from './firestore.js';
 import { gtDay } from '../../public/dates.js';
 import { logActivity } from './activity.js';
-import { CORE_INSTRUCTIONS, coreGetApp } from './door-core.js';
+import { CORE_INSTRUCTIONS, coreGetApp, coreRedirectAllowed, writesOn, isWriteTool, WRITES_OFF, READ_ONLY_NOTE } from './door-core.js';
 import { logCall } from './door-log.js';
 import { takeClaim, liveClaims, releaseClaim, claimText, CLAIM_MIN } from './claims.js';
 import { noteDate } from '../../public/ficha-rules.js';
@@ -42,7 +42,7 @@ const OPEN = new Set(['abierto', 'visto', 'enviado']);
 
 
 /** The server instructions for this person: the shared ones, plus the member's paragraph when it is not the owner. */
-export const instructionsFor = () => withTeam(CORE_INSTRUCTIONS);
+export const instructionsFor = (_email, env) => withTeam(CORE_INSTRUCTIONS + (writesOn(env) ? '' : READ_ONLY_NOTE));
 
 /** On connecting: how many tasks the owner left this person. The number may age in the client, so the assistant confirms it with list_tasks. */
 export function pendingFor(email, tasks) {
@@ -75,14 +75,7 @@ const json = (body, status = 200, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
 const OPEN_CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Protocol-Version, Mcp-Session-Id', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Expose-Headers': 'WWW-Authenticate' };
 
-function redirectAllowed(uri) {
-  try {
-    const u = new URL(uri);
-    if (u.hash) return false;
-    if (u.protocol === 'https:') return ['claude.ai', 'claude.com'].includes(u.hostname);
-    return u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname);
-  } catch { return false; }
-}
+const redirectAllowed = coreRedirectAllowed;
 
 // ---------- Firebase token of the person ----------
 let apiKeyCache = null;
@@ -728,12 +721,13 @@ export const TOOLS = [
 ];
 
 /** What this person and this connection may use: owner-only tools, and a read-only connection writes nothing. */
-const allowed = (tool, auth) => (!tool.ownerOnly || isOwner(auth.email)) && (!auth.rt?.read || tool.annotations.readOnlyHint === true || tool.reads === true);
+const allowed = (tool, auth, env) => (!tool.ownerOnly || isOwner(auth.email)) && (!isWriteTool(tool) || (writesOn(env) && !auth.rt?.read));
 
 async function callTool(env, auth, name, args) {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) throw new McpError(`Herramienta desconocida: ${name}`);
-  if (!allowed(tool, auth)) throw new McpError(auth.rt?.read ? 'Esta conexión es de solo lectura: puede consultar, no escribir. Para escribir, la persona vuelve a conectar Bibliotecario sin marcar "Solo lectura".' : `Solo ${owner()?.name} puede usar ${name}.`);
+  if (isWriteTool(tool) && !writesOn(env)) throw new McpError(WRITES_OFF);
+  if (!allowed(tool, auth, env)) throw new McpError(auth.rt?.read ? 'Esta conexión es de solo lectura: puede consultar, no escribir. Para escribir, la persona vuelve a conectar Bibliotecario sin marcar "Solo lectura".' : `Solo ${owner()?.name} puede usar ${name}.`);
   const idToken = await idTokenFor(env, auth.rtHash, auth.rt);
   let appsCache = null;
   const fs = firestoreClient(env.FIREBASE_PROJECT_ID, idToken);
@@ -776,12 +770,12 @@ async function rpc(env, auth, msg, onError) {
         protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'bibliotecario', title: 'Bibliotecario', version: '1.0.0' },
-        instructions: instructionsFor(auth.email) + pending,
+        instructions: instructionsFor(auth.email, env) + pending,
       });
     }
     case 'ping': return reply({});
     case 'tools/list': {
-      const tools = TOOLS.filter((t) => allowed(t, auth))
+      const tools = TOOLS.filter((t) => allowed(t, auth, env))
         .map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description: withTeam(description), inputSchema: withPeople(inputSchema), annotations }));
       // How many tools each client gets (`npx wrangler tail`): if a client shows fewer, the gap is on its side.
       console.log(LOG, 'mcp_tools_list', { n: tools.length, by: nameOf(auth.email), client: auth.rt?.clientId?.slice(0, 10) });

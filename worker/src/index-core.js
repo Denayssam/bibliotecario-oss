@@ -8,6 +8,7 @@ import { handleDoor } from './mcp.js';
 import { activityRoutes } from './activity.js';
 import { doorRoutes } from './door-log.js';
 import { claimRoutes } from './claims.js';
+import { backupReady, runBackup } from './backup-r2.js';
 
 const LOG = '[bibliotecario]';
 
@@ -54,6 +55,12 @@ const routes = {
 };
 
 export default {
+  // The optional R2 backup (worker/src/backup-r2.js): runs on the cron of wrangler.toml, and only with its bucket and its secret.
+  // A failed backup is thrown again, so the Worker's Cron events show it as an error.
+  async scheduled(_controller, env) {
+    if (!backupReady(env)) { console.log(LOG, 'backup_skipped', { bucket: Boolean(env.BACKUPS), secret: Boolean(env.FIREBASE_SERVICE_ACCOUNT) }); return; }
+    try { console.log(LOG, 'backup_ok', await runBackup(env)); } catch (err) { console.log(LOG, 'error', 'backup', err.message); throw err; }
+  },
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
     const failed = (where, err) => console.log(LOG, 'error', where, err.message);

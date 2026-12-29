@@ -11,6 +11,10 @@ workers_dev = true
 FIREBASE_PROJECT_ID = "your-firebase-project"
 # Where the web lives, without a trailing slash: it hosts /conectar, the sign-in page of the Claude connector.
 WEB_ORIGIN = "https://your-firebase-project.web.app"
+# "on" lets assistants write through the MCP door (report bugs, add notes, create and close tasks). Anything else = read-only.
+# Off by default: connect Claude, see what it reads, then turn it on (`npm run setup -- --writes on`, then deploy the Worker again).
+# Firestore rules still check every write, with the person's own session.
+DOOR_WRITES = "off"
 
 # Sign-in state of the connector and a copy of the team list.
 [[kv_namespaces]]
@@ -20,3 +24,15 @@ binding = "USAGE"
 [[d1_databases]]
 binding = "DB"
 database_name = "bibliotecario"
+
+# Optional: a daily backup of Firestore to Cloudflare R2 (docs/INSTALL.md, "5. Backups"). Off by default, because R2 must be enabled
+# on the Cloudflare account first. `npm run setup -- --backup r2` uncomments these lines (`--backup local` comments them again).
+# The backup also needs the secret FIREBASE_SERVICE_ACCOUNT; without the bucket or the secret the cron does nothing.
+# backup-r2:start
+# [[r2_buckets]]
+# binding = "BACKUPS"
+# bucket_name = "bibliotecario-backups"
+#
+# [triggers]
+# crons = ["17 9 * * *"]
+# backup-r2:end

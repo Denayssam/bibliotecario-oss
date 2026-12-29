@@ -1,5 +1,4 @@
-// Client for the Cloudflare Worker (worker/). Every call carries the user's Firebase ID token;
-// the Gemini key lives only in the Worker.
+// Client for the Cloudflare Worker (worker/): the MCP door's panel and the usage log. Every call carries the user's Firebase ID token.
 import { inSpace, isCore } from './space-rules.js';
 import { CONFIG } from './config.js';
 
