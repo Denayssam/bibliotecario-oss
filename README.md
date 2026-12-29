@@ -253,6 +253,12 @@ las instrucciones y las respuestas van en el idioma de la edición, como la inte
 | | | `add_note` | una nota en una app (un cambio de estado) |
 | | | `set_bug_status` | mover el estado de un fallo (solo el dueño) |
 
+## En Glama
+
+Bibliotecario está en [Glama](https://glama.ai/mcp/servers/Denayssam/bibliotecario-oss): ahí puedes ver sus herramientas MCP y su puntaje de calidad, y probar el servidor con el MCP Inspector antes de instalarlo.
+
+[![Bibliotecario en Glama](https://glama.ai/mcp/servers/Denayssam/bibliotecario-oss/badge)](https://glama.ai/mcp/servers/Denayssam/bibliotecario-oss)
+
 ## Comparación
 
 Bibliotecario no es una suite de gestión de proyectos. Es la capa pequeña entre un equipo y sus agentes: qué necesita a una

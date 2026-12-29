@@ -249,6 +249,12 @@ instructions and the answers follow the edition's language, like the interface.
 | | | `add_note` | a note on an app (one change of state) |
 | | | `set_bug_status` | move a bug's state (the owner only) |
 
+## On Glama
+
+Bibliotecario is listed on [Glama](https://glama.ai/mcp/servers/Denayssam/bibliotecario-oss): browse its MCP tools and quality score, and try the server with the MCP Inspector before you install it.
+
+[![Bibliotecario on Glama](https://glama.ai/mcp/servers/Denayssam/bibliotecario-oss/badge)](https://glama.ai/mcp/servers/Denayssam/bibliotecario-oss)
+
 ## How it compares
 
 Bibliotecario is not a project-management suite. It is the small layer between a team and its agents: what needs a person, why, and
