@@ -1,0 +1,36 @@
+{
+  "name": "bibliotecario",
+  "version": "0.1.0",
+  "description": "A private board for a small team: its apps, tasks and bugs, an executive summary, one-tap decisions and an MCP door for Claude. Firebase (free plan) + Cloudflare Workers.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node tools/setup.mjs",
+    "lint": "eslint .",
+    "test": "node --test \"worker/test/*.test.mjs\"",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-bibliotecario \"node --test tests/*.test.mjs\"",
+    "deploy:web": "firebase deploy --only firestore,hosting",
+    "deploy:worker": "npx wrangler@4 deploy",
+    "backup": "node tools/backup-firestore.mjs && node tools/backup-d1.mjs",
+    "restore": "node tools/restore-firestore.mjs",
+    "restore:d1": "node tools/restore-d1.mjs",
+    "members": "node tools/members.mjs"
+  },
+  "dependencies": {
+    "@google-cloud/firestore": "9.4.1",
+    "google-auth-library": "11.3.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@firebase/rules-unit-testing": "6.0.0",
+    "axe-core": "4.14.1",
+    "eslint": "9.39.5",
+    "firebase": "13.5.1",
+    "globals": "17.15.1",
+    "jsdom": "31.3.0",
+    "playwright-core": "1.66.1"
+  },
+  "license": "MIT"
+}

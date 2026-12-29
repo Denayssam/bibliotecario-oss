@@ -1,0 +1,11 @@
+node_modules/
+.firebase/
+*.log
+.wrangler/
+.dev.vars
+
+# Secrets: never commit them. The tools use your `firebase login` (or GOOGLE_APPLICATION_CREDENTIALS) instead of a key file.
+.env
+.env.*
+*service-account*.json
+*-adminsdk-*.json

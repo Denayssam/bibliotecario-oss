@@ -1,0 +1,22 @@
+# The Worker of Bibliotecario: the MCP door for Claude and the few calls the web makes (worker/src/index-core.js). Free plan.
+# "Deploy to Cloudflare" (README) reads this file and creates the KV namespace and the D1 database for you.
+# By hand: `npx wrangler@4 deploy` from this folder (docs/INSTALL.md). `npm run setup` fills in the two vars.
+name = "bibliotecario"
+main = "worker/src/index-core.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+[vars]
+# Your Firebase project id (Firebase console, Project settings).
+FIREBASE_PROJECT_ID = "your-firebase-project"
+# Where the web lives, without a trailing slash: it hosts /conectar, the sign-in page of the Claude connector.
+WEB_ORIGIN = "https://your-firebase-project.web.app"
+
+# Sign-in state of the connector and a copy of the team list.
+[[kv_namespaces]]
+binding = "USAGE"
+
+# Connector calls, who works on what (task turns) and activity counters. The tables are created on first use.
+[[d1_databases]]
+binding = "DB"
+database_name = "bibliotecario"

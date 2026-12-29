@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es" data-style="v2">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0c10" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f2f3f6" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="light dark">
+  <title>Bibliotecario</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bibliotecario">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/hub.css">
+  <link rel="stylesheet" href="/glass.css">
+  <link rel="stylesheet" href="/light.css" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="/contrast.css" media="(prefers-contrast: more)">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <p class="boot" id="boot">Cargando…</p>
+
+  <section id="view-login" class="login" hidden>
+    <div class="brand-mark" data-icon="note"></div>
+    <h1>Bibliotecario</h1>
+    <p class="muted">Acceso privado: solo entra quien está invitado.</p>
+    <button type="button" class="google-signin" id="google-signin">Entrar con Google</button>
+    <p class="login-or">o, si Google falla, con un enlace al correo</p>
+    <form id="login-form" autocomplete="on">
+      <label for="login-email">Correo</label>
+      <input id="login-email" type="email" required autocomplete="email" placeholder="tu@example.com">
+      <button type="submit" class="ghost" id="login-submit">Enviar enlace</button>
+    </form>
+    <p class="notice" id="login-msg" role="status"></p>
+    <form id="paste-form" class="paste-link" hidden>
+      <label for="paste-link">¿Usas la app instalada? Copia el enlace del correo (mantén presionado → Copiar enlace) y pégalo aquí:</label>
+      <input id="paste-link" type="url" placeholder="https://…" autocomplete="off">
+      <button type="submit" class="ghost">Entrar con el enlace</button>
+    </form>
+  </section>
+
+  <div class="shell" id="view-app" hidden>
+    <nav class="sidebar" aria-label="Secciones">
+      <a class="brand" href="#/"><span class="brand-mark" data-icon="note"></span>Bibliotecario</a>
+      <button type="button" class="search-trigger" id="search-open"><span data-icon="search"></span>Buscar<kbd>⌘K</kbd></button>
+      <div class="nav-groups" id="nav-groups"></div>
+      <div class="nav-tabs" id="nav-tabs"></div>
+      <div class="spacer"></div>
+      <div class="foot">
+        <span id="sync-info"></span>
+        <span id="user-info"></span>
+        <a class="foot-link" href="#/accesos" data-nav="accesos"><span data-icon="link"></span>Accesos</a>
+        <a class="foot-link" href="#/equipo" data-nav="team"><span data-icon="shield"></span>Equipo</a>
+        <button class="ghost small" id="sign-out">Cerrar sesión</button>
+      </div>
+    </nav>
+    <div class="main">
+      <a class="nav-back" id="nav-back" hidden><span aria-hidden="true">‹</span></a>
+      <p class="sync-alert" id="sync-alert" role="status" hidden></p>
+      <main class="content" id="content"></main>
+    </div>
+  </div>
+
+  <button type="button" class="bell-btn" id="bell-btn" aria-label="Avisos" aria-haspopup="dialog" aria-expanded="false" data-attention="false" hidden><span class="bell-icon" data-bell data-icon="bell"></span><span class="bell-badge" aria-hidden="true" hidden></span></button>
+  <button type="button" class="search-fab" id="search-fab" aria-label="Buscar" hidden><span data-icon="search"></span></button>
+</body>
+</html>

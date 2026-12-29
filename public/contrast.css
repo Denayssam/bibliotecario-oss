@@ -1,0 +1,7 @@
+/* "Increase contrast" of the system: secondary text takes the main color, separators and the glass get stronger (loaded last, only with prefers-contrast: more). */
+:root {
+  --text-2: var(--text);
+  --text-3: var(--text);
+  --separator-strong: rgb(var(--ink) / .6);
+}
+:root[data-style="v2"] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

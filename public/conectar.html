@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <title>Conectar Claude · Bibliotecario</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/conectar.js"></script>
+</head>
+<body>
+  <section class="login">
+    <h1>Conectar Claude</h1>
+    <p class="muted" id="who">Cargando…</p>
+    <button type="button" class="google-signin" id="google-signin" hidden>Entrar con Google</button>
+    <label class="row" id="read-only" hidden><input type="checkbox" id="read-only-box"> Solo lectura: puede consultar, no escribir nada</label>
+    <button type="button" id="approve" hidden>Autorizar</button>
+    <button type="button" class="ghost" id="cancel" hidden>Cancelar</button>
+    <p class="notice" id="msg" role="status"></p>
+  </section>
+</body>
+</html>

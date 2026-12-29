@@ -1,0 +1,298 @@
+rules_version = '2';
+
+// Bibliotecario — private portfolio vault.
+// Read: only the team (members/{email}), signed in with a verified email.
+// Write: the team, from the web (apps in projects/, tasks, bugs and notes) and through the MCP door with the person's own
+// session, validated below. Only an owner deletes an app or invites someone.
+// members/ is the only list of people; the web and the Worker read it. Someone locked out: tools/members.mjs.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function memberPath() {
+      return /databases/$(database)/documents/members/$(request.auth.token.email.lower());
+    }
+
+    function isMember() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(memberPath());
+    }
+
+    // The team. Only an owner invites (always as 'member') or removes, and nobody removes an owner from the web.
+    match /members/{email} {
+      allow read: if isMember();
+      allow create: if isMember() && isOwner() && validMember(request.resource.data, email);
+      allow delete: if isMember() && isOwner() && resource.data.role != 'owner';
+    }
+
+    function validMember(m, email) {
+      return m.keys().hasOnly(['person', 'name', 'role', 'addedBy', 'addedAt'])
+        && email == email.lower() && email.size() <= 120 && email.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$')
+        && m.person == email.replace('[^a-z0-9]+', '-')
+        && m.name is string && m.name.size() >= 1 && m.name.size() <= 60
+        && m.role == 'member'
+        && m.addedBy == request.auth.token.email
+        && m.addedAt == request.time;
+    }
+
+
+    // The team's apps, written from the web (Apps screen, public/space.js); only an owner deletes one.
+    match /projects/{projectId} {
+      allow read: if isMember();
+      allow create, update: if isMember() && validApp(request.resource.data, projectId);
+      allow delete: if isMember() && isOwner();
+    }
+
+
+    // Sync metadata (last run, sources).
+    match /meta/{docId} {
+      allow read: if isMember();
+      allow write: if false;
+    }
+
+    // Phase 2: per-project log ("bitácora"). Owners create, edit and delete from the web;
+    // tools/sync-notes.mjs copies them to the vault. projectId '_ideas' = ideas without a project.
+    // Optional fixed idea format (only on type 'idea').
+    function validIdea(i) {
+      return i is map
+        && i.keys().hasAll(['title', 'problem', 'audience', 'solution', 'priority'])
+        && i.keys().hasOnly(['title', 'problem', 'audience', 'solution', 'priority'])
+        && i.title is string && i.title.size() > 0 && i.title.size() <= 200
+        && i.problem is string && i.problem.size() <= 2000
+        && i.audience is string && i.audience.size() <= 2000
+        && i.solution is string && i.solution.size() <= 2000
+        && i.priority in ['alta', 'media', 'baja'];
+    }
+
+    // Bug report ('fallo'): fixed fields, severity and workflow state; photos are ids in photos/.
+    // Optional: kind (fallo | falta_funcion | duda), workaround (what the user's Claude suggested) and origin
+    // ('claude' = reported through the Claude connector, worker/src/mcp.js; missing = the web).
+    // States: abierto (shown as "Nuevo"), visto, enviado ("En arreglo"), arreglado, verificado, no_es_fallo.
+    function validBug(b) {
+      return b is map
+        && b.keys().hasAll(['title', 'what', 'expected', 'steps', 'severity', 'status', 'photos'])
+        && b.keys().hasOnly(['title', 'what', 'expected', 'steps', 'severity', 'status', 'photos', 'kind', 'workaround', 'origin'])
+        && (!('kind' in b) || b.kind in ['fallo', 'falta_funcion', 'duda', 'falta_guia'])
+        && (!('workaround' in b) || (b.workaround is string && b.workaround.size() <= 2000))
+        && (!('origin' in b) || b.origin in ['web', 'claude'])
+        && b.title is string && b.title.size() > 0 && b.title.size() <= 200
+        && b.what is string && b.what.size() <= 3000
+        && b.expected is string && b.expected.size() <= 2000
+        && b.steps is string && b.steps.size() <= 3000
+        && b.severity in ['bloquea', 'molesta', 'detalle']
+        && b.status in ['abierto', 'visto', 'enviado', 'arreglado', 'verificado', 'no_es_fallo']
+        && b.photos is list && b.photos.size() <= 6;
+    }
+
+    function validNote(n) {
+      return n.keys().hasAll(['projectId', 'date', 'type', 'text', 'source', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && n.keys().hasOnly(['projectId', 'date', 'type', 'text', 'source', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'idea', 'actionId', 'bug', 'photos', 'proposal', 'original'])
+        && (!('idea' in n) || (n.type == 'idea' && validIdea(n.idea)))
+        // A 'fallo' (bug report) always carries its structured fields.
+        && ((n.type == 'fallo') == ('bug' in n))
+        && (!('bug' in n) || validBug(n.bug))
+        && (!('actionId' in n) || (n.actionId is string && n.actionId.size() > 0 && n.actionId.size() <= 64))
+        // `proposal: true` = feature idea proposed by a Claude through the connector; the owner decides, it is not a fact.
+        && (!('proposal' in n) || (n.proposal == true && n.source == 'ai-chat'))
+        // Photos (ids in photos/): the screenshot answering an action, or a note written by a Claude (the person adds the
+        // screenshot from the web, #/foto/<id>).
+        && (!('photos' in n) || (('actionId' in n || n.source == 'ai-chat') && n.photos is list && n.photos.size() <= 4))
+        // `original` = what the person wrote to the assistant, whole and as written; `text` is what the AI drafted from it.
+        && (!('original' in n) || (n.original is string && n.original.size() > 0 && n.original.size() <= 10000))
+        && n.projectId is string && n.projectId.size() > 0 && n.projectId.size() <= 100
+        && n.date is string && n.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && n.type in ['idea', 'feedback', 'pendiente', 'decision', 'fallo']
+        && n.text is string && n.text.size() > 0 && n.text.size() <= 5000
+        && n.source in ['user', 'ai-chat']
+        && n.updatedBy == request.auth.token.email
+        && n.updatedAt == request.time;
+    }
+
+    function isOwner() {
+      return get(memberPath()).data.role == 'owner';
+    }
+
+    match /notes/{noteId} {
+      allow read: if isMember();
+      // A new bug always starts as 'abierto' (Nuevo); only the owner moves the state afterwards.
+      allow create: if isMember() && noteCreate();
+      allow update: if isMember() && noteUpdate(isOwner());
+      allow delete: if isMember();
+    }
+
+    // Comment thread of a bug (web and Claude connector). Append-only: nobody edits or deletes a comment.
+    // via: 'web' or 'claude' (written through the connector with the person's own token).
+    match /notes/{noteId}/comments/{commentId} {
+      allow read: if isMember();
+      allow create: if isMember() && bugCommentCreate() && exists(/databases/$(database)/documents/notes/$(noteId));
+      allow update, delete: if false;
+    }
+
+
+    // Tareas: the ONLY place where the state of a pending item lives. Created and closed from the web and through the MCP door
+    // (worker/src/mcp.js, with the person's own token). projectId '_general' = not about one app.
+    // status abierta|en_curso|hecha, optional priority alta|media|baja and optional dueDate 'YYYY-MM-DD' (a day in the team's
+    // time zone). closedAt is null while pending (abierta or en_curso) and the request time when it is closed (hecha).
+    // Optional studyId (1..100) never changes after creation. Optional receipt = how an agent closed it (what changed, links,
+    // tests, what was left out); only on a closed task.
+    function validReceipt(r) {
+      return r is map && r.keys().hasAll(['changed', 'left']) && r.keys().hasOnly(['changed', 'links', 'tests', 'left'])
+        && r.changed is string && r.changed.size() > 0 && r.changed.size() <= 700
+        && r.left is string && r.left.size() > 0 && r.left.size() <= 300
+        && (!('links' in r) || (r.links is string && r.links.size() <= 500))
+        && (!('tests' in r) || (r.tests is string && r.tests.size() <= 300));
+    }
+    // ("no tengo dónde revisar de dónde viene la tarea"): optional context (why, what is known), source { kind, label, url? }
+    // (where it came from), options (2 to 4 answers, to decide with one tap) and recommendation (what the assistant suggests). Same limits as
+    // cleanTaskContext in public/task-rules.js. Editable like the text; a decision itself is an answer (comments are append-only).
+    function validTaskSource(s) {
+      return s is map && s.keys().hasAll(['kind', 'label']) && s.keys().hasOnly(['kind', 'label', 'url', 'date'])
+        && (!('date' in s) || (s.date is string && s.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && s.kind in ['correo', 'sesion', 'chat', 'estudio', 'fallo', 'reunion', 'pr', 'aviso', 'otro']
+        && s.label is string && s.label.size() > 0 && s.label.size() <= 200
+        && (!('url' in s) || (s.url is string && s.url.size() <= 500 && s.url.matches('^https://[^ ]+$')));
+    }
+    function validOption(o, i) {
+      return o.size() <= i || (o[i] is string && o[i].size() > 0 && o[i].size() <= 100);
+    }
+    function validTaskOptions(o) {
+      return o is list && o.size() >= 2 && o.size() <= 4 && validOption(o, 0) && validOption(o, 1) && validOption(o, 2) && validOption(o, 3);
+    }
+    function validTaskContext(t) {
+      return (!('context' in t) || (t.context is string && t.context.size() > 0 && t.context.size() <= 1500))
+        && (!('source' in t) || validTaskSource(t.source))
+        && (!('options' in t) || validTaskOptions(t.options))
+        && (!('recommendation' in t) || (t.recommendation is string && t.recommendation.size() > 0 && t.recommendation.size() <= 300));
+    }
+    function validTask(t) {
+      return t.keys().hasAll(['text', 'projectId', 'status', 'assignee', 'origin', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'closedAt'])
+        && t.keys().hasOnly(['text', 'projectId', 'status', 'assignee', 'origin', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'closedAt', 'priority', 'dueDate', 'studyId', 'replyCount', 'lastReplyBy', 'lastReplyAt', 'receipt', 'context', 'source', 'options', 'recommendation'])
+        && (!('receipt' in t) || validReceipt(t.receipt))
+        && validTaskContext(t)
+        && t.text is string && t.text.size() > 0 && t.text.size() <= 500
+        && t.projectId is string && t.projectId.size() > 0 && t.projectId.size() <= 100
+        && t.status in ['abierta', 'en_curso', 'hecha']
+        && (!('priority' in t) || t.priority == null || t.priority in ['alta', 'media', 'baja'])
+        && (!('dueDate' in t) || t.dueDate == null || (t.dueDate is string && t.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('studyId' in t) || t.studyId == null || (t.studyId is string && t.studyId.size() > 0 && t.studyId.size() <= 100))
+        && (!('receipt' in t) || t.status == 'hecha')
+        && t.assignee is string && t.assignee.matches('^[a-z0-9-]{1,120}$')
+        && t.origin in ['web', 'claude']
+        && ((t.status != 'hecha' && t.closedAt == null) || (t.status == 'hecha' && t.closedAt is timestamp))
+        && t.updatedBy == request.auth.token.email
+        && t.updatedAt == request.time;
+    }
+
+    // Answers inside a task: tasks/{id}/comments, append-only. The task keeps replyCount, lastReplyBy and lastReplyAt, which move
+    // ONLY together with a new answer (same batch); nothing else can touch them, and an answered task cannot be deleted (it is evidence).
+    function replyFields() { return ['replyCount', 'lastReplyBy', 'lastReplyAt']; }
+
+    match /tasks/{taskId}/comments/{commentId} {
+      allow read: if isMember();
+      allow create: if isMember() && taskReplyCreate() && getAfter(/databases/$(database)/documents/tasks/$(taskId)).data.lastReplyAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isMember();
+      allow create: if isMember() && taskCreate();
+      // Closing (hecha) stamps closedAt with the request time; any other state clears it (validTask), so abierta <-> en_curso
+      // and hecha -> abierta/en_curso (undo) are all valid. Author, creation date and origin never change.
+      allow update: if isMember() && taskReplied();
+      allow update: if isMember() && taskEdit();
+      allow delete: if isMember() && !('replyCount' in resource.data);
+    }
+
+
+    // Photos for bug reports and notes: compressed in the browser (JPEG/WebP), one per document
+    // (Firestore, free tier; Cloud Storage would need the Blaze plan). Only the owners.
+    match /photos/{photoId} {
+      allow read, delete: if isMember();
+      allow create: if isMember() && photoCreate();
+    }
+
+
+    // ---------- the same conditions for the main team (root collections) and for each other team (spaces/{id}) ----------
+    function noteCreate() {
+      return validNote(request.resource.data)
+        && (!('bug' in request.resource.data) || request.resource.data.bug.status == 'abierto')
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+    }
+    function noteUpdate(decides) {
+      return validNote(request.resource.data)
+        && (!('bug' in resource.data) || !('bug' in request.resource.data)
+          || request.resource.data.bug.status == resource.data.bug.status || decides)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+    }
+    function bugCommentCreate() {
+      return request.resource.data.keys().hasAll(['text', 'via', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['text', 'via', 'createdBy', 'createdAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+        && request.resource.data.via in ['web', 'claude']
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+    }
+    function taskReplyCreate() {
+      return request.resource.data.keys().hasAll(['text', 'via', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['text', 'via', 'createdBy', 'createdAt', 'photos'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+        && (!('photos' in request.resource.data) || (request.resource.data.photos is list
+          && request.resource.data.photos.size() > 0 && request.resource.data.photos.size() <= 4))
+        && (request.resource.data.text.size() > 0 || 'photos' in request.resource.data)
+        && request.resource.data.via in ['web', 'claude']
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+    }
+    function taskCreate() {
+      return validTask(request.resource.data)
+        && !request.resource.data.keys().hasAny(replyFields())
+        && request.resource.data.status == 'abierta'
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+    }
+    function taskReplied() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(replyFields())
+        && request.resource.data.replyCount == resource.data.get('replyCount', 0) + 1
+        && request.resource.data.lastReplyBy == request.auth.token.email
+        && request.resource.data.lastReplyAt == request.time;
+    }
+    function taskEdit() {
+      return validTask(request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(replyFields())
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.origin == resource.data.origin
+        && request.resource.data.get('studyId', null) == resource.data.get('studyId', null)
+        && (request.resource.data.status == resource.data.status
+          ? request.resource.data.closedAt == resource.data.closedAt
+          : (request.resource.data.status != 'hecha' || request.resource.data.closedAt == request.time));
+    }
+    function photoCreate() {
+      return request.resource.data.keys().hasAll(['data', 'mime', 'width', 'height', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['data', 'mime', 'width', 'height', 'createdBy', 'createdAt'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 950000
+        && request.resource.data.mime in ['image/jpeg', 'image/webp']
+        && request.resource.data.width is int && request.resource.data.height is int
+        && request.resource.data.createdBy == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+    }
+
+    // An app written from the web (spaces, and the public edition's projects/).
+    function validApp(p, id) {
+      return p.keys().hasAll(['id', 'name', 'updatedBy', 'updatedAt'])
+        && p.keys().hasOnly(['id', 'name', 'repo', 'updatedBy', 'updatedAt'])
+        && p.id == id && id.matches('^[a-z0-9-]{1,60}$')
+        && p.name is string && p.name.size() > 0 && p.name.size() <= 80
+        && (!('repo' in p) || (p.repo is string && p.repo.matches('^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') && p.repo.size() <= 140))
+        && p.updatedBy == request.auth.token.email && p.updatedAt == request.time;
+    }
+
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
