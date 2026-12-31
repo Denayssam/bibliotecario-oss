@@ -11,7 +11,8 @@ import { prsFor } from './github-rules.js';
 import { personLabel, isOwner, owner } from './people-rules.js';
 import { brief, taskContext, urgencyWhy, cardTitle, classifyTask, actOf, dayLabel, isRecommended, STALE_DAYS, LATER_DAYS } from './brief-rules.js';
 import { sourceKindLabel } from './task-rules.js';
-import { ringsSvg, v2View, enterView } from './home-v2.js';
+import { v2View, enterView } from './home-v2.js';
+import { skyline, skylineNote } from './skyline.js';
 import { rise, celebrateDone } from './motion.js';
 import { closeBatch, reopen, markDone, notApplicable, postpone, restoreDue, recordDecision } from './decide-actions.js';
 import { softFail, loadNotice } from './error-report.js';
@@ -154,17 +155,26 @@ function staleCard(ctx, stale, onChange) {
     stale.length > 8 ? el('a', { class: 'tn-link', href: '#/decidir?vigentes=1' }, tx('Revisar las {n} una por una', { n: stale.length })) : null);
 }
 
-/** Los cuatro números de arriba: el anillo de hoy, la racha, la semana y lo más viejo. */
+/** La cifra que importa, grande y sobre la escena: las decisiones abiertas o, si no hay, los pendientes. */
+function heroFigure(b) {
+  const s = b.stats;
+  const n = s.decisions || s.pending;
+  const unit = s.decisions ? txn(n, 'decisión', 'decisiones') : txn(n, 'pendiente', 'pendientes');
+  return el('p', { class: 'bf-figure' }, el('span', { class: 'bf-figure-label' }, s.decisions ? tx('Esperan tu criterio') : tx('Te esperan')),
+    ' ', el('strong', { class: 'bf-figure-n' }, String(n)), ' ', el('span', { class: 'bf-figure-unit' }, unit));
+}
+
+/** La tarjeta sobre la ciudad: el avance de hoy y, abajo, la racha, la semana y lo más viejo. */
 function heroStats(b) {
   const s = b.stats;
-  const frac = Math.min(1, s.closedToday / s.goal);
-  const ring = el('div', { class: 'bf-ring' }, ringsSvg([{ id: 'move', frac }], tx('Hoy: {n} de {goal}', { n: s.closedToday, goal: s.goal })),
-    el('span', { class: 'bf-ring-center' }, el('strong', {}, String(s.closedToday)), el('span', {}, tx('de {goal}', { goal: s.goal }))));
+  const done = tx('{n} de {goal}', { n: s.closedToday, goal: s.goal });
+  const bar = el('progress', { class: 'bf-bar', max: s.goal, value: Math.min(s.closedToday, s.goal), 'aria-label': tx('Hoy: {n} de {goal}', { n: s.closedToday, goal: s.goal }) });
   const stat = (n, label, sub, tone = '') => el('div', { class: `bf-stat ${tone}`.trim() }, el('strong', { class: 'bf-num' }, n), el('span', { class: 'bf-label' }, label), sub ? el('span', { class: 'bf-sub' }, sub) : null);
   return el('div', { class: 'bf-stats' },
-    el('div', { class: 'bf-stat bf-stat-ring' }, ring, el('span', { class: 'bf-label' }, tx('Hoy')), el('span', { class: 'bf-sub' }, frac >= 1 ? tx('Meta del día cumplida') : tx('Cierra {n} más', { n: s.goal - s.closedToday }))),
-    stat(String(s.decisions), s.decisions === 1 ? tx('decisión abierta') : tx('decisiones abiertas'), s.decisions ? tx('esperan tu criterio') : tx('ninguna te espera')),
-    stat(String(s.streak), s.streak === 1 ? tx('día seguido') : tx('días seguidos'), s.streak ? tx('cerrando algo cada día · {n} esta semana', { n: s.closedWeek }) : tx('Cierra una hoy y empieza · {n} esta semana', { n: s.closedWeek }), s.streak >= 3 ? 'is-hot' : ''),
+    el('div', { class: 'bf-today' }, el('strong', {}, tx('Hoy')), el('strong', {}, done), bar,
+      el('span', { class: 'bf-sub' }, s.closedToday >= s.goal ? tx('Meta del día cumplida') : tx('Cierra {n} más', { n: s.goal - s.closedToday }))),
+    stat(String(s.streak), s.streak === 1 ? tx('día seguido') : tx('días seguidos')),
+    stat(String(s.closedWeek), s.closedWeek === 1 ? tx('cerrada esta semana') : tx('cerradas esta semana')),
     stat(String(s.oldest), s.oldest === 1 ? tx('día, la más vieja') : tx('días, la más vieja'), s.oldest > STALE_DAYS ? tx('revisa si sigue vigente') : null, s.oldest > STALE_DAYS ? 'is-warn' : ''));
 }
 
@@ -246,12 +256,14 @@ export function briefBlock(ctx, { compact = false } = {}) {
     const minutes = Math.max(2, Math.round((b.queue.length * 45 + batchTotal * 5) / 60));
     fill(root,
       el('div', { class: 'bf-hero' },
-        el('p', { class: 'eyebrow' }, compact ? tx('Resumen ejecutivo') : tx('Lo que necesita tu criterio')),
+        heroFigure(b),
         el('h2', { class: 'bf-h', id: 'bf-title' }, b.headline),
+        skyline(ctx.projects, (b.next[0] || b.queue[0])?.projectId),
         heroStats(b),
         b.queue.length || batchTotal ? el('div', { class: 'bf-cta' },
           el('button', { type: 'button', class: 'bf-start', onclick: () => { location.hash = '#/decidir'; } }, icon('bolt'), tx('Empezar a decidir · unos {n} min', { n: minutes })),
-          compact ? el('a', { class: 'tn-link', href: '#/resumen' }, tx('Ver el resumen completo')) : null) : null),
+          compact ? el('a', { class: 'tn-link', href: '#/resumen' }, tx('Ver el resumen completo')) : null) : null,
+        skylineNote(ctx.projects)),
       error,
       b.next.length ? el('section', { class: 'bf-section' },
         el('h2', {}, compact ? tx('Tus siguientes decisiones') : tx('Tus siguientes {d}', { d: plural(b.next.length, 'decisión', 'decisiones') })),

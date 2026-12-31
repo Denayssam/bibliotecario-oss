@@ -85,7 +85,7 @@ export function firestoreClient(projectId, idToken, fetchImpl = fetch) {
     /** New prospect exactly as firestore.rules validates it (`fields` already clean; createdAt/updatedAt = request time). */
     async createProspect(fields) {
       await commit({
-        update: { name: `${root}/prospects/${fields.email}`, fields: toFields(fields) },
+        update: { name: `${root}/prospects/${fields.email || fields.phone}`, fields: toFields(fields) },
         updateTransforms: [serverTime('createdAt'), serverTime('updatedAt')],
         currentDocument: { exists: false },
       });

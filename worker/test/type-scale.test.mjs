@@ -1,11 +1,11 @@
-// Text sizes come from Apple's scale (iOS text styles, in rem of 16): caption2 11, caption1 12, footnote 13, subheadline 15,
-// callout 16, body/headline 17, title3 20, title2 22, title1 28, large title 34; 32, 36 and 40 are display figures only.
+// Five sizes of Apple's scale (iOS text styles, in rem of 16): caption2 11 (tabs, badges, axes), footnote 13, body 17, title2 22 and
+// title1 28; 88 is only the figure of the summary.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const APPLE = new Set([0.6875, 0.75, 0.8125, 0.9375, 1, 1.0625, 1.25, 1.375, 1.75, 2.125]);
-const DISPLAY = new Set([2, 2.25, 2.5]);
+const APPLE = new Set([0.6875, 0.8125, 1.0625, 1.375, 1.75]);
+const DISPLAY = new Set([5.5]);
 const read = (f) => fs.readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
 
 test('body text is 17, with no smaller override on the phone', () => {

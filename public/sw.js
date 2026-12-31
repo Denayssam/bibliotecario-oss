@@ -7,9 +7,9 @@ const EN = new URL(self.location.href).searchParams.get('lang') === 'en';
 const OFFLINE = `<!doctype html><html lang="${EN ? 'en' : 'es'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>Bibliotecario</title>
 <style>
-body{background:#0b0c10;color:#eceef4;font:1.0625rem/1.4 -apple-system,BlinkMacSystemFont,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:1rem}
+body{background:#1a141d;color:#f6f1f4;font:1.0625rem/1.4 -apple-system,BlinkMacSystemFont,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:1rem}
 span{color:#b7bccb}
-@media (prefers-color-scheme:light){body{background:#f2f3f6;color:#171b28}span{color:#434a5e}}
+@media (prefers-color-scheme:light){body{background:#edf2f6;color:#14212e}span{color:#3d4c5b}}
 </style>
 <body><p>${EN ? 'Offline.<br><span>Bibliotecario needs the internet. Try again in a moment.</span>' : 'Sin conexión.<br><span>El Bibliotecario necesita internet. Vuelve a intentar en un momento.</span>'}</p></body></html>`;
 

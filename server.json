@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.denayssam/bibliotecario",
+  "name": "io.github.Denayssam/bibliotecario",
   "title": "Bibliotecario",
   "description": "Self-hosted board where AI agents read an app's state in one call and leave you decisions.",
   "repository": {

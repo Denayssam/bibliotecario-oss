@@ -4,22 +4,22 @@
   color-scheme: light;
   --ink: 0 0 0;
 
-  --wallpaper: #f2f3f6;
-  --bg: #f2f3f6;
+  --wallpaper: #edf2f6;
+  --bg: #edf2f6;
   --bg-elevated: #ffffff;
-  --sidebar-bg: rgb(242 243 246 / .82);
+  --sidebar-bg: rgb(247 250 252 / .8);
   --bar-bg: rgb(255 255 255 / .88);
   --glass: rgb(255 255 255 / .9);
   --card: #ffffff;
-  --card-hover: #f7f8fb;
+  --card-hover: #f5f8fa;
 
-  --text: #171b28;
-  --text-2: #434a5e;
-  --text-3: #5d6479;
+  --text: #14212e;
+  --text-2: #3d4c5b;
+  --text-3: #4f5e6d;
 
   --green: #176b2d; --green-soft: rgb(23 107 45 / .12);
   --yellow: #7f5a00; --yellow-soft: rgb(179 130 0 / .14);
-  --orange: #a44b00; --orange-soft: rgb(201 92 0 / .12);
+  --orange: #984400; --orange-soft: rgb(201 92 0 / .12);
   --red: #c00f1f; --red-soft: rgb(192 15 31 / .1); --red-soft-2: rgb(192 15 31 / .18);
   --purple: #8338a8; --purple-soft: rgb(131 56 168 / .12);
   --teal: #006a8a; --teal-soft: rgb(0 106 138 / .12);
@@ -33,9 +33,9 @@
 
 /* accent: darker than the dark theme's so white text on it, and it as text on white, both reach 4.5:1 */
 :root[data-style="v2"] {
-  --accent-pressed: #1c2866; --accent-soft: rgb(44 62 145 / .1); --accent-selected: rgb(44 62 145 / .16); --focus-ring: rgb(44 62 145 / .45);
-  --chart-1-fill: rgb(44 62 145 / .45); --chart-1-fill-hover: rgb(44 62 145 / .75);
-  --accent-rgb: 44 62 145; --accent: #2c3e91; --accent-hover: #22317a; --text-on-accent: #ffffff;
+  --accent-pressed: #113250; --accent-soft: rgb(28 78 122 / .1); --accent-selected: rgb(28 78 122 / .16); --focus-ring: rgb(28 78 122 / .45);
+  --chart-1-fill: rgb(28 78 122 / .45); --chart-1-fill-hover: rgb(28 78 122 / .75);
+  --accent-rgb: 28 78 122; --accent: #1c4e7a; --accent-hover: #153d61; --text-on-accent: #ffffff;
 
   --g-fill-1: #ffffff;
   --g-fill-2: #ffffff;
@@ -46,6 +46,10 @@
   --g-shadow-2: 0 0 0 0 transparent;
   --g-shadow-3: 0 30px 80px rgb(0 0 0 / .22), 0 4px 12px rgb(0 0 0 / .1);
 
-  --wp-base: #f2f3f6;
-  --wp: #f2f3f6;
+  --wp: linear-gradient(#edf2f6 30%, #d5e2eb);
+
+  /* the same city by day */
+  --sky: linear-gradient(to top, transparent 40px, #9fbccf 180px, #bfd2df 330px, #dbe6ee 520px, transparent 700px);
+  --tw-front: #f1f4f6; --tw-side: #b3c1cc; --tw-dim: #a9bac7; --tw-lit: #d98236; --tw-lit-side: #a8652c; --tw-frame: #cf7430;
+  --tw-back-front: #d3dfe7; --tw-back-side: #a9bdca; --tw-back-dim: #b3c5d1; --tw-back-lit: #cf9a68;
 }
